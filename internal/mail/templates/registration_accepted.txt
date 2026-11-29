@@ -6,3 +6,6 @@ Sign-in page: {{.LoginURL}}
 Email: {{.Email}}
 
 Use the password from the email we sent when you registered. If you can't find it, use "Forgot password?" on the sign-in page.
+
+Thanks,
+Team RCI Bhavana 2027
