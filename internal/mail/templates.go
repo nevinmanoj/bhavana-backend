@@ -11,8 +11,7 @@ import (
 
 // The wording of every email lives in templates/. Each email is a .html and a
 // .txt file with the same name; a change to one usually belongs in the other.
-// layout.html wraps every HTML email, and login_details is shared by the
-// emails that carry a password.
+// layout.html wraps every HTML email.
 //
 // The files are compiled into the binary, because the runtime image holds only
 // the binary. html/template escapes values for us; the .txt files go through
@@ -49,7 +48,7 @@ func RegistrationReceivedEmail(appURL, email, name, schoolName, password string)
 // RegistrationAcceptedEmail is for an admin who already has a password.
 // AcceptedLoginEmail is the one for an admin who still needs one.
 func RegistrationAcceptedEmail(appURL, email, name, schoolName string) Message {
-	return message("registration_accepted", "Bhavana: your school registration is accepted", emailData{
+	return message("registration_accepted", "RCI Bhavana 2027 | Student Registration Now Open | "+schoolName, emailData{
 		Name:       name,
 		Email:      email,
 		SchoolName: schoolName,
@@ -58,7 +57,7 @@ func RegistrationAcceptedEmail(appURL, email, name, schoolName string) Message {
 }
 
 func AcceptedLoginEmail(appURL, email, name, schoolName, password string) Message {
-	return message("accepted_login", "Bhavana: your school registration is accepted", emailData{
+	return message("accepted_login", "RCI Bhavana 2027 | Student Registration Now Open | "+schoolName, emailData{
 		Name:       name,
 		Email:      email,
 		SchoolName: schoolName,
@@ -68,7 +67,7 @@ func AcceptedLoginEmail(appURL, email, name, schoolName, password string) Messag
 }
 
 func NewPasswordEmail(appURL, email, name, schoolName, password string) Message {
-	return message("new_password", "Bhavana: your new sign-in password", emailData{
+	return message("new_password", "RCI Bhavana 2027 | New Password | "+schoolName, emailData{
 		Name:       name,
 		Email:      email,
 		SchoolName: schoolName,
@@ -78,7 +77,7 @@ func NewPasswordEmail(appURL, email, name, schoolName, password string) Message 
 }
 
 func PasswordResetEmail(appURL, email, name, token string) Message {
-	return message("password_reset", "Bhavana: reset your password", emailData{
+	return message("password_reset", "RCI Bhavana 2027 | Password Reset", emailData{
 		Name:      name,
 		Email:     email,
 		ResetLink: baseURL(appURL) + "/reset-password?token=" + url.QueryEscape(token),
