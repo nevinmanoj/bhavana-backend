@@ -54,6 +54,24 @@ func TestRegistrationAcceptedEmail(t *testing.T) {
 	}
 }
 
+// Schools are accepted once student registration is open, so the acceptance
+// email leads with that.
+func TestAcceptanceEmailsAnnounceStudentRegistration(t *testing.T) {
+	for _, m := range []Message{
+		RegistrationAcceptedEmail("https://app.example", "anu@example.com", "Anu", "St Mary's"),
+		AcceptedLoginEmail("https://app.example", "anu@example.com", "Anu", "St Mary's", "pw"),
+	} {
+		if want := "RCI Bhavana 2027 | Student Registration Now Open | St Mary's"; m.Subject != want {
+			t.Errorf("subject = %q, want %q", m.Subject, want)
+		}
+		for _, part := range []string{m.PlainText, m.HTML} {
+			if !strings.Contains(part, "begin registering your students") {
+				t.Errorf("%q: missing student registration line", m.Subject)
+			}
+		}
+	}
+}
+
 func TestPasswordResetEmail(t *testing.T) {
 	m := PasswordResetEmail("https://app.example", "anu@example.com", "Anu", "tok-en_123")
 	want := "https://app.example/reset-password?token=tok-en_123"

@@ -48,7 +48,7 @@ func RegistrationReceivedEmail(appURL, email, name, schoolName, password string)
 // RegistrationAcceptedEmail is for an admin who already has a password.
 // AcceptedLoginEmail is the one for an admin who still needs one.
 func RegistrationAcceptedEmail(appURL, email, name, schoolName string) Message {
-	return message("registration_accepted", "RCI Bhavana 2027 | School Registration Accepted | "+schoolName, emailData{
+	return message("registration_accepted", "RCI Bhavana 2027 | Student Registration Now Open | "+schoolName, emailData{
 		Name:       name,
 		Email:      email,
 		SchoolName: schoolName,
@@ -57,7 +57,7 @@ func RegistrationAcceptedEmail(appURL, email, name, schoolName string) Message {
 }
 
 func AcceptedLoginEmail(appURL, email, name, schoolName, password string) Message {
-	return message("accepted_login", "RCI Bhavana 2027 | School Registration Accepted | "+schoolName, emailData{
+	return message("accepted_login", "RCI Bhavana 2027 | Student Registration Now Open | "+schoolName, emailData{
 		Name:       name,
 		Email:      email,
 		SchoolName: schoolName,

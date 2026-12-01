@@ -1,14 +1,15 @@
 Hello {{.Name}},
 
-The registration for {{.SchoolName}} has been accepted. You can now sign in.
+We are pleased to inform you that the school registration for {{.SchoolName}} has been approved. You can now sign in to the portal to begin registering your students.
 
-Sign-in page: {{.LoginURL}}
+Login Details:
+Sign-in Page: {{.LoginURL}}
 Email: {{.Email}}
 Password: {{.Password}}
 
-You can change this password after signing in, using "Change password" at the bottom of the menu. If you forget it, use "Forgot password?" on the sign-in page.
+You can change this password after signing in, using "Change password" at the bottom of the menu. If you forget it, click "Forgot password?" on the sign-in page to reset it.
 
-Please keep this email.
+Please keep this email for your records.
 
-Thanks,
+Best regards,
 Team RCI Bhavana 2027
