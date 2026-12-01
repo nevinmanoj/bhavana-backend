@@ -34,6 +34,12 @@ type SchoolWriteRepository interface {
 	CreateStudent(ctx context.Context, db sqlx.ExtContext, StudentToCreate *Student) error
 	UpdateStudent(ctx context.Context, db sqlx.ExtContext, StudentToUpdate *Student) error
 	DeleteStudent(ctx context.Context, db sqlx.ExtContext, id int64) error
+	// LockStudent row-locks the student for the rest of the transaction, so
+	// they can't be added to an entry before the transaction ends.
+	LockStudent(ctx context.Context, db sqlx.ExtContext, id int64) error
+	// StudentEntryEvents returns the titles of the events the student has an
+	// entry in, empty if none.
+	StudentEntryEvents(ctx context.Context, db sqlx.ExtContext, id int64) ([]string, error)
 }
 type SchoolReadRepository interface {
 	GetSchoolByID(ctx context.Context, db sqlx.ExtContext, id int64) (*School, error)

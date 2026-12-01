@@ -243,6 +243,36 @@ func (s *schoolRepository) DeleteStudent(ctx context.Context, db sqlx.ExtContext
 	}
 	return nil
 }
+
+// LockStudent takes FOR UPDATE, which conflicts with the FOR KEY SHARE lock an
+// entry_members insert takes on the student it references: an add racing this
+// transaction either committed first (and StudentEntryEvents sees it) or waits.
+func (s *schoolRepository) LockStudent(ctx context.Context, db sqlx.ExtContext, id int64) error {
+	var lockedID int64
+	err := sqlx.GetContext(ctx, db, &lockedID, `SELECT id FROM students WHERE id = $1 FOR UPDATE`, id)
+	if err == sql.ErrNoRows {
+		return school.ErrStudentNotFound
+	}
+	if err != nil {
+		return school.ErrInternal
+	}
+	return nil
+}
+
+func (s *schoolRepository) StudentEntryEvents(ctx context.Context, db sqlx.ExtContext, id int64) ([]string, error) {
+	titles := []string{}
+	err := sqlx.SelectContext(ctx, db, &titles, `
+		SELECT DISTINCT ev.title
+		FROM entry_members em
+		JOIN entries en ON en.id = em.entry_id
+		JOIN events ev ON ev.id = en.event_id
+		WHERE em.student_id = $1
+		ORDER BY ev.title`, id)
+	if err != nil {
+		return nil, school.ErrInternal
+	}
+	return titles, nil
+}
 // studentScopedFrom builds the FROM/JOIN clause and role-based scope
 // conditions shared by GetAllStudents and CountStudents, so a school admin's
 // total count can never disagree with the rows they can actually see.

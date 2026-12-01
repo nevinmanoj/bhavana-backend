@@ -1,11 +1,20 @@
 package school
 
 import (
+	"errors"
+
 	. "github.com/nevinmanoj/bhavana-backend/api"
 	"github.com/nevinmanoj/bhavana-backend/internal/domain/school"
 )
 
 func GetSchoolDomainErrorResponse(err error) ErrorResponse {
+	var inEntries *school.StudentInEntriesError
+	if errors.As(err, &inEntries) {
+		return ErrorResponse{
+			StatusCode: 409,
+			Message:    inEntries.Error(),
+		}
+	}
 	switch err {
 	case school.ErrUnauthorized:
 		return ErrorResponse{

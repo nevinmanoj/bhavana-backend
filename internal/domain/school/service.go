@@ -494,5 +494,31 @@ func (s *schoolService) DeleteStudent(ctx context.Context, id int64) error {
 	if err := s.checkStudentsUnlocked(ctx); err != nil {
 		return err
 	}
-	return s.repo.DeleteStudent(ctx, s.db, id)
+
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return ErrInternal
+	}
+	defer tx.Rollback()
+
+	// The lock keeps the student from being added to an entry between the
+	// check and the delete. Without the check, the delete would cascade out of
+	// entry_members and leave the entry short, even below its minimum size.
+	if err := s.repo.LockStudent(ctx, tx, id); err != nil {
+		return err
+	}
+	events, err := s.repo.StudentEntryEvents(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if len(events) > 0 {
+		return &StudentInEntriesError{Events: events}
+	}
+	if err := s.repo.DeleteStudent(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return ErrInternal
+	}
+	return nil
 }
