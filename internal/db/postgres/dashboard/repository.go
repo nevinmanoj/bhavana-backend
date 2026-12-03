@@ -105,6 +105,8 @@ func (r *dashboardRepository) GetJudgeScored(ctx context.Context, db sqlx.ExtCon
 		    AND s.entry_id    IN (SELECT id FROM entries        WHERE event_id = ej.event_id)
 		    AND s.criteria_id IN (SELECT id FROM event_criteria WHERE event_id = ej.event_id)
 		WHERE e.status IN ($1, $2)
+		  -- a deleted judge will never finish; their given scores still count
+		  AND u.deleted_at IS NULL
 		GROUP BY ej.event_id, u.id, u.name
 		ORDER BY u.name ASC, u.id ASC
 	`

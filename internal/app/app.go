@@ -155,6 +155,10 @@ func Start() error {
 			groupRouter.Put("/me/password", userHandler.ChangePassword)
 			groupRouter.With(middleware.RequirePermission(rbac.PermViewUser)).Get("/", userHandler.GetUsers)
 			groupRouter.With(middleware.RequirePermission(rbac.PermViewUser)).Get("/{userId}", userHandler.GetUser)
+			// static /me/password above wins over this param route in chi
+			groupRouter.With(middleware.RequirePermission(rbac.PermResetUserPassword)).Put("/{userId}/password", userHandler.SetUserPassword)
+			groupRouter.With(middleware.RequirePermission(rbac.PermDeleteUser)).Get("/{userId}/links", userHandler.GetUserLinks)
+			groupRouter.With(middleware.RequirePermission(rbac.PermDeleteUser)).Delete("/{userId}", userHandler.DeleteUser)
 		})
 	})
 

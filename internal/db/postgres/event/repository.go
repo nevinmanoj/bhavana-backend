@@ -191,7 +191,7 @@ func (r *eventRepository) GetEventJudges(ctx context.Context, db sqlx.ExtContext
 	err := sqlx.SelectContext(
 		ctx, db,
 		&judges,
-		`SELECT u.name, ej.event_id, ej.user_id 
+		`SELECT u.name, ej.event_id, ej.user_id, u.deleted_at IS NOT NULL AS deleted
 		FROM event_judges ej 
 		JOIN users u ON ej.user_id = u.id 
 		WHERE ej.event_id = $1`,

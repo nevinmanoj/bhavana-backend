@@ -30,7 +30,7 @@ func (r *userRepository) CreateUser(ctx context.Context, db sqlx.ExtContext, pas
 		`SELECT EXISTS (
         SELECT 1
         FROM users
-        WHERE email = $1
+        WHERE email = $1 AND deleted_at IS NULL
     )`,
 		userToCreate.Email,
 	).Scan(&exists)
@@ -90,7 +90,7 @@ func (r *userRepository) GetUserByEmail(ctx context.Context, db sqlx.ExtContext,
 		ctx, db,
 		&users,
 		`SELECT * FROM users
-		 WHERE email = $1`,
+		 WHERE email = $1 AND deleted_at IS NULL`,
 		email,
 	)
 	if err != nil {
@@ -110,7 +110,7 @@ func (r *userRepository) GetUserByID(ctx context.Context, db sqlx.ExtContext, id
 		ctx, db,
 		&users,
 		`SELECT * FROM users
-		 WHERE id = $1`,
+		 WHERE id = $1 AND deleted_at IS NULL`,
 		id,
 	)
 	if err != nil {
@@ -126,7 +126,8 @@ func (r *userRepository) GetUserByID(ctx context.Context, db sqlx.ExtContext, id
 
 func (r *userRepository) GetAllUsers(ctx context.Context, db sqlx.ExtContext, filter user.UserFilter) ([]user.User, error) {
 	users := []user.User{}
-	baseQuery := `SELECT * FROM users`
+	// aliased: buildUserQuery's conditions use u.
+	baseQuery := `SELECT * FROM users u`
 	finalQuery, finalArgs, err := buildUserQuery(baseQuery, filter)
 	err = sqlx.SelectContext(
 		ctx, db,
@@ -141,7 +142,7 @@ func (r *userRepository) GetAllUsers(ctx context.Context, db sqlx.ExtContext, fi
 func (r *userRepository) ExistsAsJudge(ctx context.Context, db sqlx.ExtContext, userID int64) (bool, error) {
 	var count int
 	err := db.QueryRowxContext(ctx,
-		`SELECT COUNT(*) FROM users WHERE id = $1 AND role = 'judge'`, userID,
+		`SELECT COUNT(*) FROM users WHERE id = $1 AND role = 'judge' AND deleted_at IS NULL`, userID,
 	).Scan(&count)
 	if err != nil {
 		return false, err
@@ -167,7 +168,7 @@ func (r *userRepository) GetSchoolStatusForAdmin(ctx context.Context, db sqlx.Ex
 }
 
 func (r *userRepository) SetPasswordHash(ctx context.Context, db sqlx.ExtContext, id int64, hash string) error {
-	result, err := db.ExecContext(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2`, hash, id)
+	result, err := db.ExecContext(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2 AND deleted_at IS NULL`, hash, id)
 	if err != nil {
 		return user.ErrInternal
 	}
@@ -232,4 +233,62 @@ func (r *userRepository) InvalidateResetTokens(ctx context.Context, db sqlx.ExtC
 		userID,
 	)
 	return err
+}
+
+func (r *userRepository) GetAdminSchool(ctx context.Context, db sqlx.ExtContext, userID int64) (*user.SchoolLink, error) {
+	var school user.SchoolLink
+	err := sqlx.GetContext(ctx, db, &school, `SELECT id, name, status FROM schools WHERE school_admin = $1`, userID)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &school, nil
+}
+
+func (r *userRepository) GetJudgeEvents(ctx context.Context, db sqlx.ExtContext, userID int64) ([]user.EventLink, error) {
+	events := []user.EventLink{}
+	err := sqlx.SelectContext(ctx, db, &events, `
+		SELECT e.id, e.title, e.status
+		FROM event_judges ej
+		JOIN events e ON e.id = ej.event_id
+		WHERE ej.user_id = $1
+		ORDER BY e.title ASC, e.id ASC`,
+		userID,
+	)
+	return events, err
+}
+
+func (r *userRepository) RemoveJudgeFromSetupEvents(ctx context.Context, db sqlx.ExtContext, userID int64) error {
+	_, err := db.ExecContext(ctx, `
+		DELETE FROM event_judges ej
+		USING events e
+		WHERE e.id = ej.event_id AND ej.user_id = $1 AND e.status IN ($2, $3)`,
+		userID, core.EventStatusDraft, core.EventStatusPreparing,
+	)
+	return err
+}
+
+func (r *userRepository) UnassignSchoolAdmin(ctx context.Context, db sqlx.ExtContext, userID int64) error {
+	_, err := db.ExecContext(ctx, `UPDATE schools SET school_admin = NULL WHERE school_admin = $1`, userID)
+	return err
+}
+
+func (r *userRepository) CountActiveAdminsForUpdate(ctx context.Context, db sqlx.ExtContext) (int, error) {
+	ids := []int64{}
+	err := sqlx.SelectContext(ctx, db, &ids,
+		`SELECT id FROM users WHERE role = 'admin' AND deleted_at IS NULL FOR UPDATE`)
+	return len(ids), err
+}
+
+func (r *userRepository) SoftDeleteUser(ctx context.Context, db sqlx.ExtContext, id int64) error {
+	result, err := db.ExecContext(ctx, `UPDATE users SET deleted_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, id)
+	if err != nil {
+		return user.ErrInternal
+	}
+	if rows, _ := result.RowsAffected(); rows == 0 {
+		return user.ErrNotFound
+	}
+	return nil
 }

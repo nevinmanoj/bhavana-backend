@@ -30,6 +30,9 @@ type EventJudge struct {
 	Name    string `db:"name"`
 	EventID int64  `db:"event_id"`
 	UserID  int64  `db:"user_id"`
+	// Deleted: the account was deleted while the event was past setup, so the
+	// DB kept them on it (with their scores). Read-only.
+	Deleted bool `db:"deleted"`
 }
 
 type EventCriteria struct {

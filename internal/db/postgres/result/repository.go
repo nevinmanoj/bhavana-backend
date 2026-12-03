@@ -171,6 +171,8 @@ func (r *resultRepository) GetJudgeGaps(ctx context.Context, db sqlx.ExtContext,
 		LEFT JOIN scores s ON s.judge_id = ej.user_id
 		    AND s.entry_id IN (SELECT id FROM entries WHERE event_id = $1)
 		WHERE ej.event_id = $1
+		  -- a deleted judge will never finish; their given scores still count
+		  AND u.deleted_at IS NULL
 		GROUP BY u.id, u.name
 		HAVING COUNT(s.id) < (SELECT COUNT(*) FROM entries WHERE event_id = $1)
 		                   * (SELECT COUNT(*) FROM event_criteria WHERE event_id = $1)

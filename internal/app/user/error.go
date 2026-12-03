@@ -38,6 +38,21 @@ func GetUserDomainErrorResponse(err error) ErrorResponse {
 			StatusCode: 400,
 			Message:    user.ErrWrongCurrentPassword.Error(),
 		}
+	case user.ErrCannotResetAdminPassword:
+		return ErrorResponse{
+			StatusCode: 403,
+			Message:    user.ErrCannotResetAdminPassword.Error(),
+		}
+	case user.ErrCannotDeleteSelf:
+		return ErrorResponse{
+			StatusCode: 400,
+			Message:    user.ErrCannotDeleteSelf.Error(),
+		}
+	case user.ErrLastAdmin:
+		return ErrorResponse{
+			StatusCode: 400,
+			Message:    user.ErrLastAdmin.Error(),
+		}
 	case user.ErrInvalidCredentials:
 		return ErrorResponse{
 			StatusCode: 401,
