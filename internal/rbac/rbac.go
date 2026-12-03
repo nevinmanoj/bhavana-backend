@@ -13,6 +13,7 @@ var RolePermissions = map[UserRole][]Permission{
 		PermViewResult,
 		PermUpdateSettings,
 		PermViewDashboard,
+		PermViewStats,
 	},
 	UserRoleJudge: {
 		PermViewEvent,

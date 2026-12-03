@@ -51,4 +51,9 @@ const (
 
 	//dashboard
 	PermViewDashboard Permission = "dashboard:view"
+
+	//statistics
+	// PermViewStats reads the per-school statistics whether or not the public
+	// /stats switch is on. GET /stats itself needs no sign-in while it is on.
+	PermViewStats Permission = "stats:view"
 )
