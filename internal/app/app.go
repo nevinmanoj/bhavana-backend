@@ -22,6 +22,7 @@ import (
 	appResult "github.com/nevinmanoj/bhavana-backend/internal/app/result"
 	appSchool "github.com/nevinmanoj/bhavana-backend/internal/app/school"
 	appScore "github.com/nevinmanoj/bhavana-backend/internal/app/score"
+	appStats "github.com/nevinmanoj/bhavana-backend/internal/app/stats"
 	appUser "github.com/nevinmanoj/bhavana-backend/internal/app/user"
 
 	"github.com/nevinmanoj/bhavana-backend/internal/rbac"
@@ -33,6 +34,7 @@ import (
 	repoResult "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/result"
 	repoSchool "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/school"
 	repoScore "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/score"
+	repoStats "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/stats"
 	repoUser "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/user"
 
 	domainAccess "github.com/nevinmanoj/bhavana-backend/internal/domain/access"
@@ -42,6 +44,7 @@ import (
 	domainResult "github.com/nevinmanoj/bhavana-backend/internal/domain/result"
 	domainSchool "github.com/nevinmanoj/bhavana-backend/internal/domain/school"
 	domainScore "github.com/nevinmanoj/bhavana-backend/internal/domain/score"
+	domainStats "github.com/nevinmanoj/bhavana-backend/internal/domain/stats"
 	domainUser "github.com/nevinmanoj/bhavana-backend/internal/domain/user"
 )
 
@@ -98,6 +101,7 @@ func Start() error {
 	scoreWriteRepo := repoScore.NewScoreWriteRepository()
 	resultWriteRepo := repoResult.NewResultWriteRepository()
 	dashboardReadRepo := repoDashboard.NewDashboardReadRepository()
+	statsReadRepo := repoStats.NewStatsReadRepository()
 
 	//Services
 	accessService := domainAccess.NewAccessService(dbConn, repoAccess)
@@ -108,6 +112,7 @@ func Start() error {
 	entryService := domainEntry.NewEntryService(dbConn, accessService, entryWriteRepo, eventReadRepo, schoolReadRepo)
 	scoreService := domainScore.NewScoreService(dbConn, accessService, scoreWriteRepo)
 	dashboardService := domainDashboard.NewDashboardService(dbConn, dashboardReadRepo)
+	statsService := domainStats.NewStatsService(dbConn, statsReadRepo, schoolReadRepo)
 
 	//Handlers
 	userHandler := appUser.NewUserHandler(userService, validator)
@@ -117,6 +122,7 @@ func Start() error {
 	scoreHandler := appScore.NewSchoolHandler(scoreService, validator)
 	resultHandler := appResult.NewResultHandler(resultService, validator)
 	dashboardHandler := appDashboard.NewDashboardHandler(dashboardService)
+	statsHandler := appStats.NewStatsHandler(statsService)
 
 	//CORS: the frontend at APP_URL is the only allowed origin. Browsers send the
 	//origin without a trailing slash, so trim any from APP_URL.
@@ -155,6 +161,10 @@ func Start() error {
 			groupRouter.Put("/me/password", userHandler.ChangePassword)
 			groupRouter.With(middleware.RequirePermission(rbac.PermViewUser)).Get("/", userHandler.GetUsers)
 			groupRouter.With(middleware.RequirePermission(rbac.PermViewUser)).Get("/{userId}", userHandler.GetUser)
+			// static /me/password above wins over this param route in chi
+			groupRouter.With(middleware.RequirePermission(rbac.PermResetUserPassword)).Put("/{userId}/password", userHandler.SetUserPassword)
+			groupRouter.With(middleware.RequirePermission(rbac.PermDeleteUser)).Get("/{userId}/links", userHandler.GetUserLinks)
+			groupRouter.With(middleware.RequirePermission(rbac.PermDeleteUser)).Delete("/{userId}", userHandler.DeleteUser)
 		})
 	})
 
@@ -242,6 +252,14 @@ func Start() error {
 	r.Route("/dashboard", func(router chi.Router) {
 		router.Use(authMiddleware, middleware.InjectScope)
 		router.With(middleware.RequirePermission(rbac.PermViewDashboard)).Get("/", dashboardHandler.GetDashboard)
+	})
+
+	// Statistics routes
+	r.Route("/stats", func(router chi.Router) {
+		// public, but only while the "Public statistics page" switch is on
+		router.Get("/", statsHandler.GetPublicStats)
+		// admins see it whatever the switch says
+		router.With(authMiddleware, middleware.InjectScope, middleware.RequirePermission(rbac.PermViewStats)).Get("/admin", statsHandler.GetStats)
 	})
 
 	port := os.Getenv("PORT")

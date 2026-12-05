@@ -11,4 +11,6 @@ type AccessRepository interface {
 	HasScoreAccess(ctx context.Context, db sqlx.ExtContext, scoreID, userID int64) (bool, error)
 	HasSchoolAccess(ctx context.Context, db sqlx.ExtContext, schoolID, userID int64) (bool, error)
 	HasEntryAccess(ctx context.Context, db sqlx.ExtContext, entryID, userID int64) (bool, error)
+	// IsActiveUser is false for a soft-deleted (or unknown) account.
+	IsActiveUser(ctx context.Context, db sqlx.ExtContext, userID int64) (bool, error)
 }

@@ -3,6 +3,11 @@ package rbac
 const (
 	//users
 	PermViewUser Permission = "user:view"
+	// PermResetUserPassword lets an admin set a new password for a judge or
+	// school admin. Admin accounts are refused in the service.
+	PermResetUserPassword Permission = "user:resetPassword"
+	// PermDeleteUser soft-deletes any account except your own and the last admin.
+	PermDeleteUser Permission = "user:delete"
 
 	// events
 	PermCreateEvent       Permission = "event:create"
@@ -46,4 +51,9 @@ const (
 
 	//dashboard
 	PermViewDashboard Permission = "dashboard:view"
+
+	//statistics
+	// PermViewStats reads the per-school statistics whether or not the public
+	// /stats switch is on. GET /stats itself needs no sign-in while it is on.
+	PermViewStats Permission = "stats:view"
 )

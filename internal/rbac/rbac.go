@@ -4,7 +4,7 @@ import "slices"
 
 var RolePermissions = map[UserRole][]Permission{
 	UserRoleAdmin: {
-		PermViewUser,
+		PermViewUser, PermResetUserPassword, PermDeleteUser,
 		PermCreateEvent, PermUpdateEvent, PermDeleteEvent, PermViewEvent, PermUpdateEventStatus,
 		PermCreateSchool, PermUpdateSchool, PermDeleteSchool, PermViewSchool,
 		PermCreateStudent, PermUpdateStudent, PermDeleteStudent, PermViewStudent,
@@ -13,6 +13,7 @@ var RolePermissions = map[UserRole][]Permission{
 		PermViewResult,
 		PermUpdateSettings,
 		PermViewDashboard,
+		PermViewStats,
 	},
 	UserRoleJudge: {
 		PermViewEvent,

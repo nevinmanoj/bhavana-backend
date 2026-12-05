@@ -66,6 +66,11 @@ func (r *accessRepository) HasEntryAccess(ctx context.Context, db sqlx.ExtContex
 	return r.accessQueryExecutor(ctx, db, q, args)
 }
 
+func (r *accessRepository) IsActiveUser(ctx context.Context, db sqlx.ExtContext, userID int64) (bool, error) {
+	const q = `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL)`
+	return r.accessQueryExecutor(ctx, db, q, []any{userID})
+}
+
 func (r *accessRepository) accessQueryExecutor(ctx context.Context, db sqlx.ExtContext, query string, args []any) (bool, error) {
 	var exists bool
 	err := sqlx.GetContext(ctx, db, &exists, query, args...)

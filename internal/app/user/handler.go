@@ -236,6 +236,93 @@ func (h *UserHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// SetUserPassword lets an admin set a new password for a judge or school admin.
+func (h *UserHandler) SetUserPassword(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	w.Header().Set("Content-Type", "application/json")
+	userID, err := strconv.ParseInt(chi.URLParam(r, "userId"), 10, 64)
+	if err != nil {
+		json.NewEncoder(w).Encode(ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "invalid user id",
+		})
+		return
+	}
+	var req SetUserPasswordRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		json.NewEncoder(w).Encode(ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "invalid JSON body",
+		})
+		return
+	}
+	if err := h.validator.Struct(req); err != nil {
+		json.NewEncoder(w).Encode(ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "Password must be at least 6 characters.",
+		})
+		return
+	}
+	if err := h.service.SetUserPassword(ctx, userID, req.NewPassword); err != nil {
+		json.NewEncoder(w).Encode(GetUserDomainErrorResponse(err))
+		return
+	}
+	json.NewEncoder(w).Encode(PutResponsePage[any]{
+		Message:    "Password changed",
+		StatusCode: http.StatusOK,
+	})
+}
+
+// GetUserLinks returns what deleting the user would touch: their school and
+// the events they judge.
+func (h *UserHandler) GetUserLinks(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	w.Header().Set("Content-Type", "application/json")
+	userID, err := strconv.ParseInt(chi.URLParam(r, "userId"), 10, 64)
+	if err != nil {
+		json.NewEncoder(w).Encode(ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "invalid user id",
+		})
+		return
+	}
+	links, err := h.service.GetUserLinks(ctx, userID)
+	if err != nil {
+		json.NewEncoder(w).Encode(GetUserDomainErrorResponse(err))
+		return
+	}
+	json.NewEncoder(w).Encode(GetResponsePage[UserLinksResponse]{
+		StatusCode: http.StatusOK,
+		Message:    "User links fetched successfully",
+		Data:       ToUserLinksResponse(links),
+	})
+}
+
+// DeleteUser soft-deletes a user. The acting admin comes from the token.
+func (h *UserHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	w.Header().Set("Content-Type", "application/json")
+	userID, err := strconv.ParseInt(chi.URLParam(r, "userId"), 10, 64)
+	if err != nil {
+		json.NewEncoder(w).Encode(ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    "invalid user id",
+		})
+		return
+	}
+	actorID := ctx.Value(middleware.ContextUserID).(int64)
+	if err := h.service.DeleteUser(ctx, actorID, userID); err != nil {
+		json.NewEncoder(w).Encode(GetUserDomainErrorResponse(err))
+		return
+	}
+	json.NewEncoder(w).Encode(DeleteResponsePage{
+		StatusCode: http.StatusOK,
+		Message:    "User deleted",
+	})
+}
+
 func (h *UserHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var req LoginUserRequest

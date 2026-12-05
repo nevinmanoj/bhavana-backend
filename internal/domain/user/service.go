@@ -30,6 +30,13 @@ type UserService interface {
 	ForgotPassword(email string)
 	ResetPassword(ctx context.Context, token, newPassword string) error
 	ChangePassword(ctx context.Context, userID int64, currentPassword, newPassword string) error
+	// SetUserPassword is an admin setting a new password for a judge or school
+	// admin. Nobody is emailed; the admin shares it.
+	SetUserPassword(ctx context.Context, userID int64, newPassword string) error
+	// GetUserLinks returns the school and events deleting userID would touch.
+	GetUserLinks(ctx context.Context, userID int64) (*UserLinks, error)
+	// DeleteUser soft-deletes userID on behalf of the admin actorID.
+	DeleteUser(ctx context.Context, actorID, userID int64) error
 }
 
 type userService struct {
@@ -197,6 +204,108 @@ func (s *userService) ChangePassword(ctx context.Context, userID int64, currentP
 	}
 	if err := tx.Commit(); err != nil {
 		return ErrInternal
+	}
+	return nil
+}
+
+func (s *userService) SetUserPassword(ctx context.Context, userID int64, newPassword string) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return ErrInternal
+	}
+	defer tx.Rollback()
+
+	u, err := s.repo.GetUserByID(ctx, tx, userID)
+	if err != nil {
+		return err
+	}
+	if err := checkPasswordSettable(u); err != nil {
+		return err
+	}
+	if err := s.setPassword(ctx, tx, userID, newPassword); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return ErrInternal
+	}
+	return nil
+}
+
+// checkPasswordSettable: admins change their own password themselves, so
+// another admin can't take over their account by resetting it.
+func checkPasswordSettable(u *User) error {
+	if u.Role == rbac.UserRoleAdmin {
+		return ErrCannotResetAdminPassword
+	}
+	return nil
+}
+
+func (s *userService) GetUserLinks(ctx context.Context, userID int64) (*UserLinks, error) {
+	if _, err := s.repo.GetUserByID(ctx, s.db, userID); err != nil {
+		return nil, err
+	}
+	school, err := s.repo.GetAdminSchool(ctx, s.db, userID)
+	if err != nil {
+		return nil, ErrInternal
+	}
+	events, err := s.repo.GetJudgeEvents(ctx, s.db, userID)
+	if err != nil {
+		return nil, ErrInternal
+	}
+	return &UserLinks{School: school, Events: events}, nil
+}
+
+// DeleteUser keeps the row, so a judge's scores and name stay in the results,
+// and unhooks what can be unhooked: the judge comes off events still in setup,
+// their school is left without an admin, and open reset links stop working.
+// Their login token stays valid until it expires; access checks are by user
+// ID, and score writes check the account is still active.
+func (s *userService) DeleteUser(ctx context.Context, actorID, userID int64) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return ErrInternal
+	}
+	defer tx.Rollback()
+
+	u, err := s.repo.GetUserByID(ctx, tx, userID)
+	if err != nil {
+		return err
+	}
+	activeAdmins := 0
+	if u.Role == rbac.UserRoleAdmin {
+		if activeAdmins, err = s.repo.CountActiveAdminsForUpdate(ctx, tx); err != nil {
+			return ErrInternal
+		}
+	}
+	if err := checkDeletable(actorID, u, activeAdmins); err != nil {
+		return err
+	}
+	if err := s.repo.RemoveJudgeFromSetupEvents(ctx, tx, userID); err != nil {
+		return ErrInternal
+	}
+	if err := s.repo.UnassignSchoolAdmin(ctx, tx, userID); err != nil {
+		return ErrInternal
+	}
+	if err := s.repo.InvalidateResetTokens(ctx, tx, userID); err != nil {
+		return ErrInternal
+	}
+	if err := s.repo.SoftDeleteUser(ctx, tx, userID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return ErrInternal
+	}
+	return nil
+}
+
+// checkDeletable: nobody deletes their own account, and there is always an
+// admin left. activeAdmins is only looked at when target is an admin.
+func checkDeletable(actorID int64, target *User, activeAdmins int) error {
+	if target.ID == actorID {
+		return ErrCannotDeleteSelf
+	}
+	if target.Role == rbac.UserRoleAdmin && activeAdmins <= 1 {
+		return ErrLastAdmin
 	}
 	return nil
 }

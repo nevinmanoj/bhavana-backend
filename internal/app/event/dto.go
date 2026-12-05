@@ -62,8 +62,9 @@ type EventDetailsResponse struct {
 	Standings []EventStandingResponse `json:"standings"`
 }
 type EventJudgeResponse struct {
-	Name   string `json:"name"`
-	UserId int64  `json:"user_id"`
+	Name    string `json:"name"`
+	UserId  int64  `json:"user_id"`
+	Deleted bool   `json:"deleted"`
 }
 type EventCriteriaResponse struct {
 	ID       int64   `json:"id"`
@@ -80,8 +81,9 @@ func ToEventDetailsResponse(details *event.EventDetails) EventDetailsResponse {
 	judges := make([]EventJudgeResponse, len(details.Judges))
 	for i, judge := range details.Judges {
 		judges[i] = EventJudgeResponse{
-			Name:   judge.Name,
-			UserId: judge.UserID,
+			Name:    judge.Name,
+			UserId:  judge.UserID,
+			Deleted: judge.Deleted,
 		}
 	}
 	criteria := make([]EventCriteriaResponse, len(details.Criteria))

@@ -132,8 +132,25 @@ func (s *scoreService) GetEventScoresDetailed(ctx context.Context, eventID int64
 		Entries:  entrySlice,
 	}, nil
 }
+
+// requireActiveCaller refuses score writes from a deleted account, whose
+// login token is still valid until it expires.
+func (s *scoreService) requireActiveCaller(ctx context.Context) error {
+	active, err := s.accessService.CallerIsActive(ctx)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return ErrUnauthorized
+	}
+	return nil
+}
+
 func (s *scoreService) CreateScores(ctx context.Context, scoresToCreate []Score) error {
 	judgeID := ctx.Value(middleware.ContextUserID).(int64)
+	if err := s.requireActiveCaller(ctx); err != nil {
+		return err
+	}
 
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -152,6 +169,9 @@ func (s *scoreService) CreateScores(ctx context.Context, scoresToCreate []Score)
 	return tx.Commit()
 }
 func (s *scoreService) UpdateScores(ctx context.Context, scoresToUpdate []Score) error {
+	if err := s.requireActiveCaller(ctx); err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("error starting transaction: %w", err)
@@ -173,6 +193,9 @@ func (s *scoreService) UpdateScores(ctx context.Context, scoresToUpdate []Score)
 	return tx.Commit()
 }
 func (s *scoreService) DeleteScore(ctx context.Context, scoreID int64) error {
+	if err := s.requireActiveCaller(ctx); err != nil {
+		return err
+	}
 	access, err := s.accessService.CanModifyScore(ctx, scoreID)
 	if err != nil {
 		return err

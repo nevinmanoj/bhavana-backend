@@ -14,6 +14,9 @@ type AccessService interface {
 	CanCreateStudent(ctx context.Context, schoolID int64) (bool, error)
 	CanCreateEntry(ctx context.Context, schoolID int64) (bool, error)
 	CanModifyEntry(ctx context.Context, entryID int64) (bool, error)
+	// CallerIsActive is false once the caller's account has been deleted. Login
+	// tokens outlive a delete, so score writes check this.
+	CallerIsActive(ctx context.Context) (bool, error)
 }
 
 type accessService struct {
@@ -89,4 +92,9 @@ func (s *accessService) CanModifyScore(ctx context.Context, scoreID int64) (bool
 		return false, err
 	}
 	return canAccess, nil
+}
+
+func (s *accessService) CallerIsActive(ctx context.Context) (bool, error) {
+	userID := ctx.Value(middleware.ContextUserID).(int64)
+	return s.repo.IsActiveUser(ctx, s.db, userID)
 }

@@ -13,6 +13,9 @@ func buildUserQuery(baseQuery string, f user.UserFilter) (string, []any, error) 
 		args       []any
 	)
 
+	// soft-deleted users are gone as far as the app is concerned
+	conditions = append(conditions, "u.deleted_at IS NULL")
+
 	if len(f.Roles) > 0 {
 		conditions = append(conditions, "u.role IN (?)")
 		args = append(args, f.Roles)

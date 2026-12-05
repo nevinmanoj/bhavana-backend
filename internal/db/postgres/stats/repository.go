@@ -1,0 +1,67 @@
+package stats
+
+import (
+	"context"
+
+	"github.com/jmoiron/sqlx"
+	"github.com/nevinmanoj/bhavana-backend/internal/core"
+	"github.com/nevinmanoj/bhavana-backend/internal/domain/stats"
+)
+
+// statsRepository never reads the auth scope from the context: GET /stats is
+// public, so there is none to read.
+type statsRepository struct {
+}
+
+func NewStatsReadRepository() stats.StatsReadRepository {
+	return &statsRepository{}
+}
+
+func (r *statsRepository) GetEvents(ctx context.Context, db sqlx.ExtContext) ([]stats.Event, error) {
+	events := []stats.Event{}
+	query := `SELECT id, title, category, age_group FROM events WHERE status <> $1`
+	if err := sqlx.SelectContext(ctx, db, &events, query, core.EventStatusDraft); err != nil {
+		return nil, stats.ErrInternal
+	}
+	return events, nil
+}
+
+func (r *statsRepository) GetSchools(ctx context.Context, db sqlx.ExtContext) ([]stats.SchoolRow, error) {
+	schools := []stats.SchoolRow{}
+	query := `
+		SELECT sc.id, sc.name,
+		       COUNT(st.id) FILTER (WHERE st.category = $2) AS students_pc,
+		       COUNT(st.id) FILTER (WHERE st.category = $3) AS students_mc,
+		       COUNT(st.id) FILTER (WHERE st.category = $4) AS students_hi,
+		       sc.participants_pc, sc.participants_mc, sc.participants_hi,
+		       sc.non_participants, sc.total_staff, sc.total_parents
+		FROM schools sc
+		LEFT JOIN students st ON st.school_id = sc.id
+		WHERE sc.status = $1
+		GROUP BY sc.id
+		ORDER BY lower(sc.name) ASC, sc.id ASC
+	`
+	err := sqlx.SelectContext(ctx, db, &schools, query,
+		core.SchoolStatusAccepted, core.CategoryPC, core.CategoryMC, core.CategoryHI)
+	if err != nil {
+		return nil, stats.ErrInternal
+	}
+	return schools, nil
+}
+
+// GetMemberCounts counts entry members, so an individual event gives its
+// participants and a group event the members of all its teams. A student can
+// be in only one entry per event, so no one is counted twice.
+func (r *statsRepository) GetMemberCounts(ctx context.Context, db sqlx.ExtContext) ([]stats.MemberCount, error) {
+	counts := []stats.MemberCount{}
+	query := `
+		SELECT t.school_id, t.event_id, COUNT(*) AS members
+		FROM entries t
+		JOIN entry_members em ON em.entry_id = t.id
+		GROUP BY t.school_id, t.event_id
+	`
+	if err := sqlx.SelectContext(ctx, db, &counts, query); err != nil {
+		return nil, stats.ErrInternal
+	}
+	return counts, nil
+}
