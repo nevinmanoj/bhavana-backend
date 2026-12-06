@@ -48,12 +48,22 @@ func (s *statsService) GetStats(ctx context.Context) (*Stats, error) {
 	if err != nil {
 		return nil, err
 	}
+	schools = withoutHidden(schools)
 	counts, err := s.repo.GetMemberCounts(ctx, s.db)
 	if err != nil {
 		return nil, err
 	}
 	stats := Assemble(events, schools, counts)
 	return &stats, nil
+}
+
+// hiddenSchoolIDs are the live database's development schools, used to try the
+// site out. They are left out of the statistics (page, Excel export and totals
+// alike); everywhere else they are ordinary schools.
+var hiddenSchoolIDs = map[int64]bool{69: true, 70: true}
+
+func withoutHidden(schools []SchoolRow) []SchoolRow {
+	return slices.DeleteFunc(schools, func(sc SchoolRow) bool { return hiddenSchoolIDs[sc.ID] })
 }
 
 // Column order: categories as the PC / MC / HI count columns read, then
