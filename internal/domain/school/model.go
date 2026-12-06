@@ -42,4 +42,8 @@ type Student struct {
 	DOB       *time.Time    `db:"dob"` // nil for students registered before DOB replaced age
 	Category  core.Category `db:"category"`
 	CreatedAt time.Time     `db:"created_at"`
+	// EntryEvents holds the titles of the events the student has an entry in.
+	// Only the student lists fill it; while it's non-empty the student can't
+	// be edited or deleted.
+	EntryEvents []string `db:"-"`
 }
