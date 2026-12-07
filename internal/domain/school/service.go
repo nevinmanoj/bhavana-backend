@@ -461,7 +461,23 @@ func (s *schoolService) UpdateStudent(ctx context.Context, student *Student) err
 	if err := s.checkStudentsUnlocked(ctx); err != nil {
 		return err
 	}
-	return s.repo.UpdateStudent(ctx, s.db, student)
+
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return ErrInternal
+	}
+	defer tx.Rollback()
+
+	if err := s.refuseIfInEntries(ctx, tx, student.ID, StudentActionEdit); err != nil {
+		return err
+	}
+	if err := s.repo.UpdateStudent(ctx, tx, student); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return ErrInternal
+	}
+	return nil
 }
 func (s *schoolService) CreateStudent(ctx context.Context, student *Student) error {
 	access, err := s.accessService.CanCreateStudent(ctx, student.SchoolID)
@@ -501,9 +517,24 @@ func (s *schoolService) DeleteStudent(ctx context.Context, id int64) error {
 	}
 	defer tx.Rollback()
 
-	// The lock keeps the student from being added to an entry between the
-	// check and the delete. Without the check, the delete would cascade out of
-	// entry_members and leave the entry short, even below its minimum size.
+	// Without the check, the delete would cascade out of entry_members and
+	// leave the entry short, even below its minimum size.
+	if err := s.refuseIfInEntries(ctx, tx, id, StudentActionDelete); err != nil {
+		return err
+	}
+	if err := s.repo.DeleteStudent(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return ErrInternal
+	}
+	return nil
+}
+
+// refuseIfInEntries locks the student and refuses the action while they're in
+// any entry. The lock lasts until tx ends, so the student can't be added to an
+// entry between the check and the change.
+func (s *schoolService) refuseIfInEntries(ctx context.Context, tx sqlx.ExtContext, id int64, action string) error {
 	if err := s.repo.LockStudent(ctx, tx, id); err != nil {
 		return err
 	}
@@ -512,13 +543,7 @@ func (s *schoolService) DeleteStudent(ctx context.Context, id int64) error {
 		return err
 	}
 	if len(events) > 0 {
-		return &StudentInEntriesError{Events: events}
-	}
-	if err := s.repo.DeleteStudent(ctx, tx, id); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return ErrInternal
+		return &StudentInEntriesError{Events: events, Action: action}
 	}
 	return nil
 }

@@ -5,16 +5,25 @@ import (
 	"strings"
 )
 
-// StudentInEntriesError refuses deleting a student who is still a member of an
-// entry: the delete would quietly shrink the entry, even below its event's
-// minimum team size. Events holds the titles of those entries' events.
+// StudentInEntriesError refuses changing a student who is still a member of an
+// entry. A delete would quietly shrink the entry, even below its event's
+// minimum team size. An edit could change details the entry was made with,
+// such as moving them out of the event's category. Events holds the titles of
+// those entries' events.
 type StudentInEntriesError struct {
 	Events []string
+	// Action is what was refused, as a verb: "delete" or "edit".
+	Action string
 }
+
+const (
+	StudentActionDelete = "delete"
+	StudentActionEdit   = "edit"
+)
 
 func (e *StudentInEntriesError) Error() string {
 	return "This student is in an entry for " + strings.Join(e.Events, ", ") +
-		". Remove them from the entry first, then delete the student."
+		". Remove them from the entry first, then " + e.Action + " the student."
 }
 
 var (

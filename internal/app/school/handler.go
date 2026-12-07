@@ -422,9 +422,20 @@ func (h *SchoolHandler) UpdateStudent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	dob, err := parseDOB(req.DOB)
+	if err != nil {
+		json.NewEncoder(w).Encode(ErrorResponse{
+			StatusCode: http.StatusBadRequest,
+			Message:    err.Error(),
+		})
+		return
+	}
+
 	studentToUpdate := school.Student{
 		ID:       req.ID,
 		Name:     req.Name,
+		DOB:      &dob,
+		Category: req.Category,
 		SchoolID: *schoolId,
 	}
 

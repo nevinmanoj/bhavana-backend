@@ -141,3 +141,23 @@ func TestGetStatsIgnoresSwitch(t *testing.T) {
 		t.Errorf("got %+v, %v; want the table even with the switch off", got, err)
 	}
 }
+
+type hiddenSchoolRepo struct{ stubRepo }
+
+func (hiddenSchoolRepo) GetSchools(context.Context, sqlx.ExtContext) ([]SchoolRow, error) {
+	return []SchoolRow{{ID: 1, Name: "Alphons Sadhan"}, {ID: 69, Name: "Dev school"}, {ID: 70, Name: "Dev school 2"}}, nil
+}
+func (hiddenSchoolRepo) GetMemberCounts(context.Context, sqlx.ExtContext) ([]MemberCount, error) {
+	return []MemberCount{{SchoolID: 1, EventID: 1, Members: 8}, {SchoolID: 69, EventID: 1, Members: 3}}, nil
+}
+
+func TestGetStatsLeavesOutDevSchools(t *testing.T) {
+	svc := NewStatsService(nil, hiddenSchoolRepo{}, stubSettings{settings: &school.Settings{StatsPublic: true}})
+	got, err := svc.GetStats(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Schools) != 1 || got.Schools[0].ID != 1 {
+		t.Errorf("got %+v, want only school 1", got.Schools)
+	}
+}

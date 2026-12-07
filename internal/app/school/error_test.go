@@ -7,13 +7,21 @@ import (
 )
 
 func TestStudentInEntriesErrorResponse(t *testing.T) {
-	err := &school.StudentInEntriesError{Events: []string{"Group Dance", "Skit"}}
-	resp := GetSchoolDomainErrorResponse(err)
-	if resp.StatusCode != 409 {
-		t.Errorf("StatusCode = %d, want 409", resp.StatusCode)
+	tests := []struct {
+		action string
+		want   string
+	}{
+		{school.StudentActionDelete, "This student is in an entry for Group Dance, Skit. Remove them from the entry first, then delete the student."},
+		{school.StudentActionEdit, "This student is in an entry for Group Dance, Skit. Remove them from the entry first, then edit the student."},
 	}
-	want := "This student is in an entry for Group Dance, Skit. Remove them from the entry first, then delete the student."
-	if resp.Message != want {
-		t.Errorf("Message = %q, want %q", resp.Message, want)
+	for _, tt := range tests {
+		err := &school.StudentInEntriesError{Events: []string{"Group Dance", "Skit"}, Action: tt.action}
+		resp := GetSchoolDomainErrorResponse(err)
+		if resp.StatusCode != 409 {
+			t.Errorf("%s: StatusCode = %d, want 409", tt.action, resp.StatusCode)
+		}
+		if resp.Message != tt.want {
+			t.Errorf("%s: Message = %q, want %q", tt.action, resp.Message, tt.want)
+		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 	"github.com/nevinmanoj/bhavana-backend/internal/core"
 	"github.com/nevinmanoj/bhavana-backend/internal/domain/school"
 	"github.com/nevinmanoj/bhavana-backend/internal/middleware"
@@ -181,23 +182,31 @@ func (s *schoolRepository) UpdateSchool(ctx context.Context, db sqlx.ExtContext,
 }
 
 // students
+// UpdateStudent writes name, dob and category, and fills in the student's
+// school_id and created_at from the stored row.
 func (s *schoolRepository) UpdateStudent(ctx context.Context, db sqlx.ExtContext, studentToUpdate *school.Student) error {
 	query := `
 		UPDATE students
-		SET name = :name
+		SET name = :name,
+			dob = :dob,
+			category = :category
 		WHERE id = :id
+		RETURNING school_id, created_at
 	`
-	result, err := sqlx.NamedExecContext(ctx, db, query, studentToUpdate)
+	rows, err := sqlx.NamedQueryContext(ctx, db, query, studentToUpdate)
 	if err != nil {
 		return errorMapper(err)
 	}
+	defer rows.Close()
 
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return errorMapper(err)
+		}
 		return school.ErrStudentNotFound
+	}
+	if err := rows.Scan(&studentToUpdate.SchoolID, &studentToUpdate.CreatedAt); err != nil {
+		return school.ErrInternal
 	}
 	return nil
 }
@@ -289,20 +298,43 @@ func studentScopedFrom(ctx context.Context, selectClause string) (baseQuery stri
 	return baseQuery, conditions, args
 }
 
+// studentEntryEventsColumn lists, per student row, the titles of the events
+// they have an entry in. Same query as StudentEntryEvents.
+const studentEntryEventsColumn = `ARRAY(
+		SELECT DISTINCT ev.title
+		FROM entry_members em
+		JOIN entries en ON en.id = em.entry_id
+		JOIN events ev ON ev.id = en.event_id
+		WHERE em.student_id = s.id
+		ORDER BY ev.title
+	) AS entry_events`
+
+// studentListRow scans a student list row, entry events included. The array
+// type stays here so the domain model doesn't depend on the driver.
+type studentListRow struct {
+	school.Student
+	EntryEvents pq.StringArray `db:"entry_events"`
+}
+
 func (s *schoolRepository) GetAllStudents(ctx context.Context, db sqlx.ExtContext, filter school.StudentFilter) ([]school.Student, error) {
-	students := []school.Student{}
-	baseQuery, conditions, args := studentScopedFrom(ctx, "SELECT s.*")
+	rows := []studentListRow{}
+	baseQuery, conditions, args := studentScopedFrom(ctx, "SELECT s.*, "+studentEntryEventsColumn)
 	finalQuery, args, err := buildStudentQuery(baseQuery, args, conditions, filter)
 	if err != nil {
 		return nil, err
 	}
 	err = sqlx.SelectContext(
 		ctx, db,
-		&students,
+		&rows,
 		finalQuery, args...,
 	)
 	if err != nil {
 		return nil, err
+	}
+	students := make([]school.Student, len(rows))
+	for i, row := range rows {
+		students[i] = row.Student
+		students[i].EntryEvents = []string(row.EntryEvents)
 	}
 	return students, nil
 }

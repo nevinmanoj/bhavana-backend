@@ -163,8 +163,10 @@ type CreateStudentRequest struct {
 	Category core.Category `json:"category" validate:"required,category"`
 }
 type UpdateStudentRequest struct {
-	ID   int64  `json:"id" validate:"required"`
-	Name string `json:"name" validate:"required"`
+	ID       int64         `json:"id" validate:"required"`
+	Name     string        `json:"name" validate:"required"`
+	DOB      string        `json:"dob" validate:"required"` // YYYY-MM-DD, checked by parseDOB
+	Category core.Category `json:"category" validate:"required,category"`
 }
 
 type SchoolResponse struct {
@@ -194,6 +196,9 @@ type StudentResponse struct {
 	DOB       *string       `json:"dob"` // YYYY-MM-DD, null if not recorded
 	Category  core.Category `json:"category"`
 	CreatedAt time.Time     `json:"created_at"`
+	// EntryEvents names the events the student has an entry in. While it's
+	// non-empty the student can't be edited or deleted.
+	EntryEvents []string `json:"entry_events"`
 }
 
 // parseDOB accepts a YYYY-MM-DD date that isn't in the future. The lower bound
@@ -215,13 +220,18 @@ func ToStudentResponse(st *school.Student) StudentResponse {
 		formatted := st.DOB.Format(time.DateOnly)
 		dob = &formatted
 	}
+	entryEvents := st.EntryEvents
+	if entryEvents == nil {
+		entryEvents = []string{}
+	}
 	return StudentResponse{
-		ID:        st.ID,
-		SchoolID:  st.SchoolID,
-		Name:      st.Name,
-		DOB:       dob,
-		Category:  st.Category,
-		CreatedAt: st.CreatedAt,
+		ID:          st.ID,
+		SchoolID:    st.SchoolID,
+		Name:        st.Name,
+		DOB:         dob,
+		Category:    st.Category,
+		CreatedAt:   st.CreatedAt,
+		EntryEvents: entryEvents,
 	}
 }
 func ToSchoolResponse(s *school.School) SchoolResponse {

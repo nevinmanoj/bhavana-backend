@@ -104,6 +104,22 @@ func TestToStudentResponseDOB(t *testing.T) {
 	}
 }
 
+// The UI decides whether Edit and Delete are allowed from entry_events, so it
+// must be a list even when the student is in no entry.
+func TestToStudentResponseEntryEvents(t *testing.T) {
+	body, err := json.Marshal(ToStudentResponse(&domain.Student{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"entry_events":[]`) {
+		t.Errorf("body = %s, want entry_events as an empty list", body)
+	}
+	got := ToStudentResponse(&domain.Student{EntryEvents: []string{"Skit"}}).EntryEvents
+	if len(got) != 1 || got[0] != "Skit" {
+		t.Errorf("EntryEvents = %v, want [Skit]", got)
+	}
+}
+
 // Only RCI changes a school's name and contact email, so a school admin's
 // update has no fields for them and rejects a body that sends them.
 func TestUpdateOwnSchoolRequestRejectsNameAndEmail(t *testing.T) {
