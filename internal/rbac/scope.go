@@ -6,7 +6,7 @@ type Scope struct {
 
 func ResolveScope(userid int64, role UserRole) Scope {
 	switch role {
-	case UserRoleAdmin:
+	case UserRoleAdmin, UserRoleCoordinator:
 		return Scope{}
 	case UserRoleJudge:
 		return Scope{UserID: &userid}

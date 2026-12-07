@@ -100,6 +100,8 @@ func TestEntriesLocked(t *testing.T) {
 		{"school admin, open", rbac.UserRoleSchoolAdmin, true, false},
 		{"admin, closed", rbac.UserRoleAdmin, false, false},
 		{"admin, open", rbac.UserRoleAdmin, true, false},
+		{"coordinator, closed", rbac.UserRoleCoordinator, false, false},
+		{"coordinator, open", rbac.UserRoleCoordinator, true, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -111,8 +113,8 @@ func TestEntriesLocked(t *testing.T) {
 }
 
 func TestEntryRegistrationAllowed(t *testing.T) {
-	// school admins register during the registration window only; admins may
-	// add late entries right up to the end of scoring.
+	// school admins register during the registration window only; admins and
+	// coordinators may add late entries right up to the end of scoring.
 	tests := []struct {
 		status      core.EventStatus
 		admin       bool
@@ -131,6 +133,9 @@ func TestEntryRegistrationAllowed(t *testing.T) {
 		t.Run(string(tt.status), func(t *testing.T) {
 			if got := entryRegistrationAllowed(rbac.UserRoleAdmin, tt.status); got != tt.admin {
 				t.Errorf("admin in %s = %v, want %v", tt.status, got, tt.admin)
+			}
+			if got := entryRegistrationAllowed(rbac.UserRoleCoordinator, tt.status); got != tt.admin {
+				t.Errorf("coordinator in %s = %v, want %v", tt.status, got, tt.admin)
 			}
 			if got := entryRegistrationAllowed(rbac.UserRoleSchoolAdmin, tt.status); got != tt.schoolAdmin {
 				t.Errorf("school_admin in %s = %v, want %v", tt.status, got, tt.schoolAdmin)

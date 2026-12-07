@@ -96,6 +96,10 @@ func (s *schoolService) UpdateSchool(ctx context.Context, school *School) error 
 	if contactEmailLocked(locked, school) {
 		return ErrContactEmailLocked
 	}
+	role, _ := ctx.Value(middleware.ContextUserRole).(rbac.UserRole)
+	if syncsAdminEmail(locked, school) && !canChangeSignInEmail(role) {
+		return ErrSignInEmailAdminOnly
+	}
 	if err := s.repo.UpdateSchool(ctx, tx, school); err != nil {
 		return err
 	}
@@ -174,6 +178,14 @@ func syncsAdminEmail(locked *LockedSchool, updated *School) bool {
 		updated.SchoolAdmin != nil && *updated.SchoolAdmin == *locked.SchoolAdmin &&
 		updated.ContactEmail != locked.ContactEmail
 }
+
+// canChangeSignInEmail: whoever controls a school admin's sign-in email
+// controls the account, so only admins can move it. Coordinators can still
+// send login details to the current address.
+func canChangeSignInEmail(role rbac.UserRole) bool {
+	return role == rbac.UserRoleAdmin
+}
+
 func (s *schoolService) DeleteSchool(ctx context.Context, id int64) error {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -344,6 +356,10 @@ func (s *schoolService) SendLoginDetails(ctx context.Context, schoolID int64, em
 
 	email = util.NormalizeEmail(email)
 	if email != admin.Email {
+		role, _ := ctx.Value(middleware.ContextUserRole).(rbac.UserRole)
+		if !canChangeSignInEmail(role) {
+			return ErrSignInEmailAdminOnly
+		}
 		if err := s.userRepo.UpdateEmail(ctx, tx, admin.ID, email); err != nil {
 			if err == user.ErrAlreadyExists {
 				return ErrEmailTaken
@@ -421,10 +437,11 @@ func (s *schoolService) UpdateSettings(ctx context.Context, settings *Settings) 
 	return s.repo.UpdateSettings(ctx, s.db, settings)
 }
 
-// studentsLocked: while student registration is closed, only admins can change
-// students. School admins can still view the ones they already have.
+// studentsLocked: while student registration is closed, only admins and
+// coordinators can change students. School admins can still view the ones
+// they already have.
 func studentsLocked(role rbac.UserRole, settings *Settings) bool {
-	return role != rbac.UserRoleAdmin && !settings.StudentRegistrationOpen
+	return !rbac.CanActOnAllSchools(role) && !settings.StudentRegistrationOpen
 }
 
 func (s *schoolService) checkStudentsUnlocked(ctx context.Context) error {

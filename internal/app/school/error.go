@@ -66,6 +66,11 @@ func GetSchoolDomainErrorResponse(err error) ErrorResponse {
 			StatusCode: 400,
 			Message:    school.ErrNoSchoolAdmin.Error(),
 		}
+	case school.ErrSignInEmailAdminOnly:
+		return ErrorResponse{
+			StatusCode: 403,
+			Message:    school.ErrSignInEmailAdminOnly.Error(),
+		}
 	case school.ErrContactEmailLocked:
 		return ErrorResponse{
 			StatusCode: 400,

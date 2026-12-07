@@ -32,7 +32,7 @@ func NewAccessService(db *sqlx.DB, repo AccessRepository) AccessService {
 func (s *accessService) CanCreateStudent(ctx context.Context, schoolID int64) (bool, error) {
 	userID := ctx.Value(middleware.ContextUserID).(int64)
 	role := ctx.Value(middleware.ContextUserRole).(rbac.UserRole)
-	if role == rbac.UserRoleAdmin {
+	if rbac.CanActOnAllSchools(role) {
 		return true, nil
 	}
 	canAccess, err := s.repo.HasSchoolAccess(ctx, s.db, schoolID, userID)
@@ -44,7 +44,7 @@ func (s *accessService) CanCreateStudent(ctx context.Context, schoolID int64) (b
 func (s *accessService) CanModifyStudent(ctx context.Context, studentID int64) (bool, error) {
 	userID := ctx.Value(middleware.ContextUserID).(int64)
 	role := ctx.Value(middleware.ContextUserRole).(rbac.UserRole)
-	if role == rbac.UserRoleAdmin {
+	if rbac.CanActOnAllSchools(role) {
 		return true, nil
 	}
 	canAccess, err := s.repo.HasStudentAccess(ctx, s.db, studentID, userID)
@@ -58,7 +58,7 @@ func (s *accessService) CanModifyStudent(ctx context.Context, studentID int64) (
 func (s *accessService) CanCreateEntry(ctx context.Context, schoolID int64) (bool, error) {
 	userID := ctx.Value(middleware.ContextUserID).(int64)
 	role := ctx.Value(middleware.ContextUserRole).(rbac.UserRole)
-	if role == rbac.UserRoleAdmin {
+	if rbac.CanActOnAllSchools(role) {
 		return true, nil
 	}
 	canAccess, err := s.repo.HasSchoolAccess(ctx, s.db, schoolID, userID)
@@ -70,7 +70,7 @@ func (s *accessService) CanCreateEntry(ctx context.Context, schoolID int64) (boo
 func (s *accessService) CanModifyEntry(ctx context.Context, entryID int64) (bool, error) {
 	userID := ctx.Value(middleware.ContextUserID).(int64)
 	role := ctx.Value(middleware.ContextUserRole).(rbac.UserRole)
-	if role == rbac.UserRoleAdmin {
+	if rbac.CanActOnAllSchools(role) {
 		return true, nil
 	}
 	canAccess, err := s.repo.HasEntryAccess(ctx, s.db, entryID, userID)

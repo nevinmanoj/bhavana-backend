@@ -197,7 +197,7 @@ func Start() error {
 		// protected
 		router.Group(func(groupRouter chi.Router) {
 			groupRouter.Use(authMiddleware, middleware.InjectScope)
-			groupRouter.With(middleware.RequirePermission(rbac.PermUpdateSchool)).Put("/{schoolId}/status", schoolHandler.UpdateSchoolStatus)
+			groupRouter.With(middleware.RequirePermission(rbac.PermUpdateSchoolStatus)).Put("/{schoolId}/status", schoolHandler.UpdateSchoolStatus)
 			groupRouter.With(middleware.RequirePermission(rbac.PermUpdateSchool)).Post("/{schoolId}/login-details", schoolHandler.SendLoginDetails)
 			groupRouter.With(middleware.RequirePermission(rbac.PermViewSchool)).Get("/", schoolHandler.GetSchools)
 			groupRouter.With(middleware.RequirePermission(rbac.PermViewSchool)).Get("/{schoolId}", schoolHandler.GetSchool)

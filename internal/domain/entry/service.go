@@ -91,11 +91,11 @@ func (s *entryService) GetEntryByID(ctx context.Context, entryID int64) (*EntryF
 
 // entryRegistrationAllowed reports whether a role may register entries while the
 // event sits in status. School admins get the registration window only; admins
-// can still add late entries right through to the end of scoring, which is why
-// assign_chest_number keeps its MAX+1 fallback for entries created after the
-// draw has already run.
+// and coordinators can still add late entries right through to the end of
+// scoring, which is why assign_chest_number keeps its MAX+1 fallback for
+// entries created after the draw has already run.
 func entryRegistrationAllowed(role rbac.UserRole, status core.EventStatus) bool {
-	if role == rbac.UserRoleAdmin {
+	if rbac.CanActOnAllSchools(role) {
 		switch status {
 		case core.EventStatusRegistrationOpen,
 			core.EventStatusRegistrationClosed,
@@ -109,10 +109,11 @@ func entryRegistrationAllowed(role rbac.UserRole, status core.EventStatus) bool 
 	return status == core.EventStatusRegistrationOpen
 }
 
-// entriesLocked: while entry registration is closed, only admins can change
-// entries. School admins can still view the ones they already have.
+// entriesLocked: while entry registration is closed, only admins and
+// coordinators can change entries. School admins can still view the ones they
+// already have.
 func entriesLocked(role rbac.UserRole, settings *school.Settings) bool {
-	return role != rbac.UserRoleAdmin && !settings.EntryRegistrationOpen
+	return !rbac.CanActOnAllSchools(role) && !settings.EntryRegistrationOpen
 }
 
 func (s *entryService) checkEntriesUnlocked(ctx context.Context) error {
@@ -265,10 +266,11 @@ func (s *entryService) UpdateEntry(ctx context.Context, entryToUpdate *EntryFull
 		return ErrEventFinalized
 	}
 
-	//registration window, which differs by role - admins may still fix up an
-	//entry right through scoring; school admins only while registration_open
+	//registration window, which differs by role - admins and coordinators may
+	//still fix up an entry right through scoring; school admins only while
+	//registration_open
 	role, _ := ctx.Value(middleware.ContextUserRole).(rbac.UserRole)
-	if role != rbac.UserRoleAdmin && !entryRegistrationAllowed(role, event.Status) {
+	if !rbac.CanActOnAllSchools(role) && !entryRegistrationAllowed(role, event.Status) {
 		return ErrRegistrationNotOpen
 	}
 
@@ -315,11 +317,11 @@ func (s *entryService) DeleteEntry(ctx context.Context, entryID int64) error {
 		return ErrEventFinalized
 	}
 
-	//registration window, which differs by role - admins may remove a late or
-	//mistaken entry any time before finalize; school admins only while
-	//registration_open
+	//registration window, which differs by role - admins and coordinators may
+	//remove a late or mistaken entry any time before finalize; school admins
+	//only while registration_open
 	role, _ := ctx.Value(middleware.ContextUserRole).(rbac.UserRole)
-	if role != rbac.UserRoleAdmin && !entryRegistrationAllowed(role, ev.Status) {
+	if !rbac.CanActOnAllSchools(role) && !entryRegistrationAllowed(role, ev.Status) {
 		return ErrRegistrationNotOpen
 	}
 

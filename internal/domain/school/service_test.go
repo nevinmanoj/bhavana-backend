@@ -21,6 +21,8 @@ func TestStudentsLocked(t *testing.T) {
 		{"school admin, open", rbac.UserRoleSchoolAdmin, true, false},
 		{"admin, closed", rbac.UserRoleAdmin, false, false},
 		{"admin, open", rbac.UserRoleAdmin, true, false},
+		{"coordinator, closed", rbac.UserRoleCoordinator, false, false},
+		{"coordinator, open", rbac.UserRoleCoordinator, true, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -28,6 +30,25 @@ func TestStudentsLocked(t *testing.T) {
 				t.Errorf("studentsLocked() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// Only admins move a school admin's sign-in email; coordinators can resend
+// login details to the current one.
+func TestCanChangeSignInEmail(t *testing.T) {
+	tests := []struct {
+		role rbac.UserRole
+		want bool
+	}{
+		{rbac.UserRoleAdmin, true},
+		{rbac.UserRoleCoordinator, false},
+		{rbac.UserRoleSchoolAdmin, false},
+		{rbac.UserRoleJudge, false},
+	}
+	for _, tt := range tests {
+		if got := canChangeSignInEmail(tt.role); got != tt.want {
+			t.Errorf("canChangeSignInEmail(%s) = %v, want %v", tt.role, got, tt.want)
+		}
 	}
 }
 

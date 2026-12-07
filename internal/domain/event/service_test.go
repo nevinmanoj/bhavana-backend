@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/nevinmanoj/bhavana-backend/internal/core"
+	"github.com/nevinmanoj/bhavana-backend/internal/rbac"
 )
 
 // PUT /events/{id} must never move an event's status: finalizing that way would
@@ -58,5 +59,24 @@ func TestCanEditEventSetup(t *testing.T) {
 				t.Errorf("canEditEventSetup(%s) = %v, want %v", tt.status, got, tt.want)
 			}
 		})
+	}
+}
+
+// Finalizing is permanent, so only admins may; coordinators run every other
+// status change.
+func TestCanFinalize(t *testing.T) {
+	tests := []struct {
+		role rbac.UserRole
+		want bool
+	}{
+		{rbac.UserRoleAdmin, true},
+		{rbac.UserRoleCoordinator, false},
+		{rbac.UserRoleSchoolAdmin, false},
+		{rbac.UserRoleJudge, false},
+	}
+	for _, tt := range tests {
+		if got := canFinalize(tt.role); got != tt.want {
+			t.Errorf("canFinalize(%s) = %v, want %v", tt.role, got, tt.want)
+		}
 	}
 }
