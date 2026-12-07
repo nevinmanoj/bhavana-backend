@@ -46,7 +46,7 @@ func TestAssemble(t *testing.T) {
 	}
 	schools := []SchoolRow{{
 		ID: 1, Name: "Alphons Sadhan",
-		StudentsPC: 3, StudentsMC: 18, StudentsHI: 0,
+		StudentsPC: 3, StudentsMC: 18, StudentsHI: 0, StudentsInEvents: 7,
 		ParticipantsPC: 4, ParticipantsMC: 20, ParticipantsHI: 1,
 		NonParticipants: 5, TotalStaff: 6, TotalParents: 7,
 	}, {
@@ -65,9 +65,10 @@ func TestAssemble(t *testing.T) {
 		Events: []Event{events[1], events[0]},
 		Schools: []School{{
 			ID: 1, Name: "Alphons Sadhan",
-			Students:        CategoryCounts{PC: 3, MC: 18, HI: 0},
-			Initial:         CategoryCounts{PC: 4, MC: 20, HI: 1},
-			NonParticipants: 5, TotalStaff: 6, TotalParents: 7,
+			Students:         CategoryCounts{PC: 3, MC: 18, HI: 0},
+			StudentsInEvents: 7,
+			Initial:          CategoryCounts{PC: 4, MC: 20, HI: 1},
+			NonParticipants:  5, TotalStaff: 6, TotalParents: 7,
 			EventMembers: map[int64]int64{10: 6, 20: 2},
 		}, {
 			ID: 2, Name: "Buds Special School",

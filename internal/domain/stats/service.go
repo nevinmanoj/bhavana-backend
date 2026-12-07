@@ -109,14 +109,15 @@ func Assemble(events []Event, schools []SchoolRow, counts []MemberCount) Stats {
 	rowOf := make(map[int64]int, len(schools))
 	for i, sc := range schools {
 		rows[i] = School{
-			ID:              sc.ID,
-			Name:            sc.Name,
-			Students:        CategoryCounts{PC: sc.StudentsPC, MC: sc.StudentsMC, HI: sc.StudentsHI},
-			Initial:         CategoryCounts{PC: sc.ParticipantsPC, MC: sc.ParticipantsMC, HI: sc.ParticipantsHI},
-			NonParticipants: sc.NonParticipants,
-			TotalStaff:      sc.TotalStaff,
-			TotalParents:    sc.TotalParents,
-			EventMembers:    map[int64]int64{},
+			ID:               sc.ID,
+			Name:             sc.Name,
+			Students:         CategoryCounts{PC: sc.StudentsPC, MC: sc.StudentsMC, HI: sc.StudentsHI},
+			StudentsInEvents: sc.StudentsInEvents,
+			Initial:          CategoryCounts{PC: sc.ParticipantsPC, MC: sc.ParticipantsMC, HI: sc.ParticipantsHI},
+			NonParticipants:  sc.NonParticipants,
+			TotalStaff:       sc.TotalStaff,
+			TotalParents:     sc.TotalParents,
+			EventMembers:     map[int64]int64{},
 		}
 		rowOf[sc.ID] = i
 	}

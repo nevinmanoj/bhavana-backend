@@ -28,21 +28,32 @@ func (r *statsRepository) GetEvents(ctx context.Context, db sqlx.ExtContext) ([]
 
 func (r *statsRepository) GetSchools(ctx context.Context, db sqlx.ExtContext) ([]stats.SchoolRow, error) {
 	schools := []stats.SchoolRow{}
+	// entered holds each student in at least one entry of a non-draft event,
+	// once, so joining it never repeats a student row and the other counts
+	// stay as they are.
 	query := `
 		SELECT sc.id, sc.name,
 		       COUNT(st.id) FILTER (WHERE st.category = $2) AS students_pc,
 		       COUNT(st.id) FILTER (WHERE st.category = $3) AS students_mc,
 		       COUNT(st.id) FILTER (WHERE st.category = $4) AS students_hi,
+		       COUNT(entered.student_id) AS students_in_events,
 		       sc.participants_pc, sc.participants_mc, sc.participants_hi,
 		       sc.non_participants, sc.total_staff, sc.total_parents
 		FROM schools sc
 		LEFT JOIN students st ON st.school_id = sc.id
+		LEFT JOIN (
+			SELECT DISTINCT em.student_id
+			FROM entry_members em
+			JOIN entries t ON t.id = em.entry_id
+			JOIN events e ON e.id = t.event_id
+			WHERE e.status <> $5
+		) entered ON entered.student_id = st.id
 		WHERE sc.status = $1
 		GROUP BY sc.id
 		ORDER BY lower(sc.name) ASC, sc.id ASC
 	`
 	err := sqlx.SelectContext(ctx, db, &schools, query,
-		core.SchoolStatusAccepted, core.CategoryPC, core.CategoryMC, core.CategoryHI)
+		core.SchoolStatusAccepted, core.CategoryPC, core.CategoryMC, core.CategoryHI, core.EventStatusDraft)
 	if err != nil {
 		return nil, stats.ErrInternal
 	}

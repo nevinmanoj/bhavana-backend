@@ -24,17 +24,20 @@ type Event struct {
 // students actually registered per category, and the headcounts the school
 // gave on its registration form. Never returned to the client.
 type SchoolRow struct {
-	ID              int64  `db:"id"`
-	Name            string `db:"name"`
-	StudentsPC      int64  `db:"students_pc"`
-	StudentsMC      int64  `db:"students_mc"`
-	StudentsHI      int64  `db:"students_hi"`
-	ParticipantsPC  int64  `db:"participants_pc"`
-	ParticipantsMC  int64  `db:"participants_mc"`
-	ParticipantsHI  int64  `db:"participants_hi"`
-	NonParticipants int64  `db:"non_participants"`
-	TotalStaff      int64  `db:"total_staff"`
-	TotalParents    int64  `db:"total_parents"`
+	ID         int64  `db:"id"`
+	Name       string `db:"name"`
+	StudentsPC int64  `db:"students_pc"`
+	StudentsMC int64  `db:"students_mc"`
+	StudentsHI int64  `db:"students_hi"`
+	// StudentsInEvents are the registered students in at least one entry of
+	// an event past draft, each counted once.
+	StudentsInEvents int64 `db:"students_in_events"`
+	ParticipantsPC   int64 `db:"participants_pc"`
+	ParticipantsMC   int64 `db:"participants_mc"`
+	ParticipantsHI   int64 `db:"participants_hi"`
+	NonParticipants  int64 `db:"non_participants"`
+	TotalStaff       int64 `db:"total_staff"`
+	TotalParents     int64 `db:"total_parents"`
 }
 
 // MemberCount is how many students one school has entered in one event: the
@@ -58,6 +61,9 @@ type School struct {
 	Name string `json:"name"`
 	// Students are the students registered in the app, by category.
 	Students CategoryCounts `json:"students"`
+	// StudentsInEvents are the students entered in at least one event, each
+	// counted once however many events they are in.
+	StudentsInEvents int64 `json:"students_in_events"`
 	// Initial are the headcounts from the school's registration form.
 	Initial         CategoryCounts `json:"initial"`
 	NonParticipants int64          `json:"non_participants"`
