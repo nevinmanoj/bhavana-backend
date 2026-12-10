@@ -53,7 +53,17 @@ func (s *statsService) GetStats(ctx context.Context) (*Stats, error) {
 	if err != nil {
 		return nil, err
 	}
-	stats := Assemble(events, schools, counts)
+	var artsEvents []int64
+	for _, e := range events {
+		if a := ActivityOf(e.Title); a == ActivityPainting || a == ActivityDrawing {
+			artsEvents = append(artsEvents, e.ID)
+		}
+	}
+	arts, err := s.repo.GetStudentCounts(ctx, s.db, artsEvents)
+	if err != nil {
+		return nil, err
+	}
+	stats := Assemble(events, schools, counts, arts)
 	return &stats, nil
 }
 
@@ -96,13 +106,45 @@ func OrderEvents(events []Event) []Event {
 	return out
 }
 
-// Assemble builds the table. Member counts for an event that isn't a column
-// (a draft) or a school that isn't a row (one still in review) are dropped,
-// and so are zero counts, which the client shows as 0 anyway.
-func Assemble(events []Event, schools []SchoolRow, counts []MemberCount) Stats {
-	columns := make(map[int64]bool, len(events))
-	for _, e := range events {
-		columns[e.ID] = true
+// activityWords are the words that give an event's activity away in its title.
+// Events have no field for it. Titles lock once an event leaves draft, so a
+// listed event can't drift out of its group.
+var activityWords = []struct {
+	word     string
+	activity Activity
+}{
+	{"painting", ActivityPainting},
+	{"drawing", ActivityDrawing},
+	{"dance", ActivityDance},
+	{"song", ActivitySong},
+	{"ramp", ActivityRampWalk},
+}
+
+// ActivityOf reads an event's activity from its title, ignoring case. Empty if
+// the title names none.
+func ActivityOf(title string) Activity {
+	title = strings.ToLower(title)
+	for _, w := range activityWords {
+		if strings.Contains(title, w.word) {
+			return w.activity
+		}
+	}
+	return ""
+}
+
+// Assemble builds the table. arts are the schools' students in painting or
+// drawing. Counts for an event that isn't a column (a draft) or a school that
+// isn't a row (one still in review) are dropped, and so are zero counts, which
+// the client shows as 0 anyway.
+func Assemble(events []Event, schools []SchoolRow, counts []MemberCount, arts []StudentCount) Stats {
+	ordered := OrderEvents(events)
+	if ordered == nil {
+		ordered = []Event{}
+	}
+	activityOf := make(map[int64]Activity, len(ordered)) // every column is in it
+	for i := range ordered {
+		ordered[i].Activity = ActivityOf(ordered[i].Title)
+		activityOf[ordered[i].ID] = ordered[i].Activity
 	}
 
 	rows := make([]School, len(schools))
@@ -112,27 +154,36 @@ func Assemble(events []Event, schools []SchoolRow, counts []MemberCount) Stats {
 			ID:               sc.ID,
 			Name:             sc.Name,
 			Students:         CategoryCounts{PC: sc.StudentsPC, MC: sc.StudentsMC, HI: sc.StudentsHI},
-			StudentsInEvents: sc.StudentsInEvents,
+			StudentsInEvents: sc.InEventsPC + sc.InEventsMC + sc.InEventsHI,
+			InEvents:         CategoryCounts{PC: sc.InEventsPC, MC: sc.InEventsMC, HI: sc.InEventsHI},
 			Initial:          CategoryCounts{PC: sc.ParticipantsPC, MC: sc.ParticipantsMC, HI: sc.ParticipantsHI},
 			NonParticipants:  sc.NonParticipants,
 			TotalStaff:       sc.TotalStaff,
 			TotalParents:     sc.TotalParents,
 			EventMembers:     map[int64]int64{},
+			EventEntries:     map[int64]int64{},
 		}
 		rowOf[sc.ID] = i
 	}
 
 	for _, c := range counts {
 		i, isRow := rowOf[c.SchoolID]
-		if !isRow || !columns[c.EventID] || c.Members == 0 {
+		activity, isColumn := activityOf[c.EventID]
+		if !isRow || !isColumn || c.Members == 0 {
 			continue
 		}
 		rows[i].EventMembers[c.EventID] = c.Members
+		rows[i].EventEntries[c.EventID] = c.Entries
+		if activity == ActivityDance || activity == ActivityRampWalk {
+			rows[i].GreenRooms = 1
+		}
 	}
 
-	ordered := OrderEvents(events)
-	if ordered == nil {
-		ordered = []Event{}
+	for _, a := range arts {
+		if i, isRow := rowOf[a.SchoolID]; isRow {
+			rows[i].ArtsStudents = a.Students
+		}
 	}
+
 	return Stats{Events: ordered, Schools: rows}
 }
