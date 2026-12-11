@@ -1,7 +1,10 @@
 package user
 
 import (
+	"context"
 	"testing"
+
+	"github.com/nevinmanoj/bhavana-backend/internal/auth"
 
 	"github.com/nevinmanoj/bhavana-backend/internal/core"
 	"github.com/nevinmanoj/bhavana-backend/internal/rbac"
@@ -15,6 +18,7 @@ func TestCheckPasswordSettable(t *testing.T) {
 		{rbac.UserRoleAdmin, ErrCannotResetAdminPassword},
 		{rbac.UserRoleJudge, nil},
 		{rbac.UserRoleSchoolAdmin, nil},
+		{rbac.UserRoleCoordinator, nil},
 	}
 	for _, tt := range tests {
 		if got := checkPasswordSettable(&User{Role: tt.role}); got != tt.want {
@@ -56,6 +60,36 @@ func TestEventLinkStaysAssigned(t *testing.T) {
 	} {
 		if got := (EventLink{Status: status}).StaysAssigned(); got != want {
 			t.Errorf("%s: got %v, want %v", status, got, want)
+		}
+	}
+}
+
+// /users/register is public, so every role needs an admin's token. The
+// refusals all come before the repository is touched, so none is needed here.
+func TestCreateUserNeedsAdminToken(t *testing.T) {
+	secret := []byte("test-secret")
+	svc := &userService{jwtSecret: secret}
+	token := func(role rbac.UserRole) string {
+		tok, err := auth.GenerateToken(role, 1, "someone@example.com", secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tok
+	}
+	roles := []rbac.UserRole{rbac.UserRoleAdmin, rbac.UserRoleJudge, rbac.UserRoleSchoolAdmin, rbac.UserRoleCoordinator}
+	callers := map[string]string{
+		"anonymous":    "",
+		"bad token":    "not-a-token",
+		"coordinator":  token(rbac.UserRoleCoordinator),
+		"school admin": token(rbac.UserRoleSchoolAdmin),
+		"judge":        token(rbac.UserRoleJudge),
+	}
+	for _, role := range roles {
+		for caller, tok := range callers {
+			err := svc.CreateUser(context.Background(), &User{Email: "new@example.com", Role: role}, "password", tok)
+			if err != ErrUnauthorized {
+				t.Errorf("%s creating %s: got %v, want ErrUnauthorized", caller, role, err)
+			}
 		}
 	}
 }

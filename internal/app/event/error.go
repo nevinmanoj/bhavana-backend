@@ -108,6 +108,11 @@ func GetEventDomainErrorResponse(err error) ErrorResponse {
 			StatusCode: 400,
 			Message:    event.ErrEventNotClosed.Error(),
 		}
+	case event.ErrFinalizeAdminOnly:
+		return ErrorResponse{
+			StatusCode: 403,
+			Message:    event.ErrFinalizeAdminOnly.Error(),
+		}
 	case event.ErrCriteriaRequired:
 		return ErrorResponse{
 			StatusCode: 400,

@@ -14,8 +14,12 @@ type StatsReadRepository interface {
 	GetEvents(ctx context.Context, db sqlx.ExtContext) ([]Event, error)
 	// GetSchools returns accepted schools A-Z with their student counts.
 	GetSchools(ctx context.Context, db sqlx.ExtContext) ([]SchoolRow, error)
-	// GetMemberCounts returns, per school and event, the students entered.
+	// GetMemberCounts returns, per school and event, the students entered and
+	// the entries they make up.
 	GetMemberCounts(ctx context.Context, db sqlx.ExtContext) ([]MemberCount, error)
+	// GetStudentCounts returns, per school, the students in at least one of
+	// the events, each counted once. Schools with none may be left out.
+	GetStudentCounts(ctx context.Context, db sqlx.ExtContext, eventIDs []int64) ([]StudentCount, error)
 }
 
 // SettingsReader is what the service needs from the school repository: the

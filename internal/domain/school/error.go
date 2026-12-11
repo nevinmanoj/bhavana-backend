@@ -40,4 +40,5 @@ var (
 	ErrMailRateLimited             = errors.New("Too many emails were sent recently. Nothing was changed. Try again in a few minutes.")
 	ErrNoSchoolAdmin               = errors.New("This school has no school admin account to send login details to.")
 	ErrContactEmailLocked          = errors.New("This school's email is also its sign-in email. Use Send login details to change it.")
+	ErrSignInEmailAdminOnly        = errors.New("Only an admin can change a school admin's sign-in email. You can send login details to their current email.")
 )

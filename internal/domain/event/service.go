@@ -7,6 +7,8 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/nevinmanoj/bhavana-backend/internal/core"
 	"github.com/nevinmanoj/bhavana-backend/internal/domain/user"
+	"github.com/nevinmanoj/bhavana-backend/internal/middleware"
+	"github.com/nevinmanoj/bhavana-backend/internal/rbac"
 )
 
 // ResultGenerator is implemented by the result domain's service. Declared here
@@ -195,6 +197,12 @@ func canEditEventSetup(status core.EventStatus) bool {
 	return status == core.EventStatusDraft || status == core.EventStatusPreparing
 }
 
+// canFinalize: finalizing is permanent and locks the results, so it stays with
+// admins. Coordinators can move an event through every other status.
+func canFinalize(role rbac.UserRole) bool {
+	return role == rbac.UserRoleAdmin
+}
+
 func (s *eventService) UpdateEventStatus(ctx context.Context, eventID int64, status core.EventStatus) error {
 	existingEvent, err := s.repo.GetEventByID(ctx, s.db, eventID)
 	if err != nil {
@@ -207,6 +215,10 @@ func (s *eventService) UpdateEventStatus(ctx context.Context, eventID int64, sta
 	//the lifecycle graph itself is enforced by the events BEFORE UPDATE trigger
 	//finalizing has extra preconditions and a side effect: computing results
 	if status == core.EventStatusFinalized {
+		role, _ := ctx.Value(middleware.ContextUserRole).(rbac.UserRole)
+		if !canFinalize(role) {
+			return ErrFinalizeAdminOnly
+		}
 		if existingEvent.Status != core.EventStatusClosed {
 			return ErrEventNotClosed
 		}

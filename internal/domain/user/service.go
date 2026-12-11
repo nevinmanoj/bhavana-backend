@@ -30,8 +30,8 @@ type UserService interface {
 	ForgotPassword(email string)
 	ResetPassword(ctx context.Context, token, newPassword string) error
 	ChangePassword(ctx context.Context, userID int64, currentPassword, newPassword string) error
-	// SetUserPassword is an admin setting a new password for a judge or school
-	// admin. Nobody is emailed; the admin shares it.
+	// SetUserPassword is an admin setting a new password for any account but
+	// an admin's. Nobody is emailed; the admin shares it.
 	SetUserPassword(ctx context.Context, userID int64, newPassword string) error
 	// GetUserLinks returns the school and events deleting userID would touch.
 	GetUserLinks(ctx context.Context, userID int64) (*UserLinks, error)
@@ -51,19 +51,21 @@ func NewUserService(db *sqlx.DB, jwtSecret []byte, repo UserWriteRepository, mai
 	return &userService{db: db, jwtSecret: jwtSecret, repo: repo, mailer: mailer, appURL: appURL}
 }
 
+// CreateUser needs an admin's token whatever the role. /users/register is a
+// public route, so without this check anyone could create an account, and any
+// role added later would be open to self-sign-up too. Schools register their
+// own admin through RegisterSchool instead.
 func (s *userService) CreateUser(ctx context.Context, user *User, password, jwtToken string) error {
 	user.Email = util.NormalizeEmail(user.Email)
-	if user.Role == rbac.UserRoleAdmin || user.Role == rbac.UserRoleSchoolAdmin {
-		if jwtToken == "" {
-			return ErrUnauthorized
-		}
-		claims, err := auth.ParseToken(jwtToken, s.jwtSecret)
-		if err != nil {
-			return ErrUnauthorized
-		}
-		if claims.Role != rbac.UserRoleAdmin {
-			return ErrUnauthorized
-		}
+	if jwtToken == "" {
+		return ErrUnauthorized
+	}
+	claims, err := auth.ParseToken(jwtToken, s.jwtSecret)
+	if err != nil {
+		return ErrUnauthorized
+	}
+	if claims.Role != rbac.UserRoleAdmin {
+		return ErrUnauthorized
 	}
 	return s.repo.CreateUser(ctx, s.db, password, user)
 }

@@ -42,36 +42,49 @@ func TestOrderEvents(t *testing.T) {
 func TestAssemble(t *testing.T) {
 	events := []Event{
 		{ID: 20, Title: "Painting MC Jr", Category: core.CategoryMC, AgeGroup: core.AgeGroupJunior},
-		{ID: 10, Title: "Group Dance PC Jr", Category: core.CategoryPC, AgeGroup: core.AgeGroupJunior},
+		{ID: 10, Title: "Group Dance PC Jr", Category: core.CategoryPC, AgeGroup: core.AgeGroupJunior, IsGroup: true},
 	}
 	schools := []SchoolRow{{
 		ID: 1, Name: "Alphons Sadhan",
-		StudentsPC: 3, StudentsMC: 18, StudentsHI: 0,
+		StudentsPC: 3, StudentsMC: 18, StudentsHI: 0, InEventsPC: 5, InEventsMC: 2,
 		ParticipantsPC: 4, ParticipantsMC: 20, ParticipantsHI: 1,
 		NonParticipants: 5, TotalStaff: 6, TotalParents: 7,
 	}, {
 		ID: 2, Name: "Buds Special School",
 	}}
 	counts := []MemberCount{
-		{SchoolID: 1, EventID: 10, Members: 6}, // a team's members, not its team count
-		{SchoolID: 1, EventID: 20, Members: 2},
-		{SchoolID: 1, EventID: 99, Members: 4}, // draft event: not a column
-		{SchoolID: 3, EventID: 10, Members: 8}, // school in review: not a row
+		{SchoolID: 1, EventID: 10, Members: 6, Entries: 1},
+		{SchoolID: 1, EventID: 20, Members: 2, Entries: 2},
+		{SchoolID: 1, EventID: 99, Members: 4, Entries: 1}, // draft event: not a column
+		{SchoolID: 3, EventID: 10, Members: 8, Entries: 1}, // school in review: not a row
 		{SchoolID: 2, EventID: 20, Members: 0},
 	}
+	arts := []StudentCount{
+		{SchoolID: 1, Students: 2},
+		{SchoolID: 3, Students: 5}, // school in review: not a row
+	}
 
-	got := Assemble(events, schools, counts)
+	got := Assemble(events, schools, counts, arts)
 	want := Stats{
-		Events: []Event{events[1], events[0]},
+		Events: []Event{
+			{ID: 10, Title: "Group Dance PC Jr", Category: core.CategoryPC, AgeGroup: core.AgeGroupJunior, IsGroup: true, Activity: ActivityDance},
+			{ID: 20, Title: "Painting MC Jr", Category: core.CategoryMC, AgeGroup: core.AgeGroupJunior, Activity: ActivityPainting},
+		},
 		Schools: []School{{
 			ID: 1, Name: "Alphons Sadhan",
-			Students:        CategoryCounts{PC: 3, MC: 18, HI: 0},
-			Initial:         CategoryCounts{PC: 4, MC: 20, HI: 1},
-			NonParticipants: 5, TotalStaff: 6, TotalParents: 7,
+			Students:         CategoryCounts{PC: 3, MC: 18, HI: 0},
+			StudentsInEvents: 7,
+			InEvents:         CategoryCounts{PC: 5, MC: 2, HI: 0},
+			ArtsStudents:     2,
+			GreenRooms:       1,
+			Initial:          CategoryCounts{PC: 4, MC: 20, HI: 1},
+			NonParticipants:  5, TotalStaff: 6, TotalParents: 7,
 			EventMembers: map[int64]int64{10: 6, 20: 2},
+			EventEntries: map[int64]int64{10: 1, 20: 2},
 		}, {
 			ID: 2, Name: "Buds Special School",
 			EventMembers: map[int64]int64{},
+			EventEntries: map[int64]int64{},
 		}},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -79,8 +92,53 @@ func TestAssemble(t *testing.T) {
 	}
 }
 
+func TestActivityOf(t *testing.T) {
+	tests := map[string]Activity{
+		"Painting":       ActivityPainting,
+		"Pencil Drawing": ActivityDrawing,
+		"Group Dance":    ActivityDance,
+		"GROUP SONG MC":  ActivitySong,
+		"Ramp Walk":      ActivityRampWalk,
+		"Elocution":      "",
+	}
+	for title, want := range tests {
+		if got := ActivityOf(title); got != want {
+			t.Errorf("ActivityOf(%q) = %q, want %q", title, got, want)
+		}
+	}
+}
+
+func TestAssembleGreenRooms(t *testing.T) {
+	events := []Event{
+		{ID: 1, Title: "Group Dance"}, {ID: 2, Title: "Ramp Walk"}, {ID: 3, Title: "Group Song"}, {ID: 4, Title: "Painting"},
+	}
+	tests := []struct {
+		name   string
+		events []int64 // the school's events
+		want   int64
+	}{
+		{"dance", []int64{1}, 1},
+		{"ramp walk", []int64{2}, 1},
+		{"one room for both", []int64{1, 2}, 1},
+		{"not for a song or painting", []int64{3, 4}, 0},
+		{"in nothing", nil, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var counts []MemberCount
+			for _, id := range tt.events {
+				counts = append(counts, MemberCount{SchoolID: 1, EventID: id, Members: 4, Entries: 1})
+			}
+			got := Assemble(events, []SchoolRow{{ID: 1}}, counts, nil)
+			if got.Schools[0].GreenRooms != tt.want {
+				t.Errorf("got %d, want %d", got.Schools[0].GreenRooms, tt.want)
+			}
+		})
+	}
+}
+
 func TestAssembleEmptyIsNotNull(t *testing.T) {
-	got := Assemble(nil, nil, nil)
+	got := Assemble(nil, nil, nil, nil)
 	if got.Events == nil || got.Schools == nil {
 		t.Errorf("got %+v, want empty, non-nil slices so the JSON has [] not null", got)
 	}
@@ -96,6 +154,9 @@ func (stubRepo) GetSchools(context.Context, sqlx.ExtContext) ([]SchoolRow, error
 }
 func (stubRepo) GetMemberCounts(context.Context, sqlx.ExtContext) ([]MemberCount, error) {
 	return []MemberCount{{SchoolID: 1, EventID: 1, Members: 8}}, nil
+}
+func (stubRepo) GetStudentCounts(context.Context, sqlx.ExtContext, []int64) ([]StudentCount, error) {
+	return nil, nil
 }
 
 type stubSettings struct {
@@ -159,5 +220,36 @@ func TestGetStatsLeavesOutDevSchools(t *testing.T) {
 	}
 	if len(got.Schools) != 1 || got.Schools[0].ID != 1 {
 		t.Errorf("got %+v, want only school 1", got.Schools)
+	}
+}
+
+// artsRepo notes which events the arts kit count asks for.
+type artsRepo struct {
+	stubRepo
+	asked *[]int64
+}
+
+func (artsRepo) GetEvents(context.Context, sqlx.ExtContext) ([]Event, error) {
+	return []Event{
+		{ID: 1, Title: "Ramp Walk"}, {ID: 2, Title: "Painting"}, {ID: 3, Title: "Pencil Drawing"}, {ID: 4, Title: "Group Song"},
+	}, nil
+}
+func (r artsRepo) GetStudentCounts(_ context.Context, _ sqlx.ExtContext, eventIDs []int64) ([]StudentCount, error) {
+	*r.asked = eventIDs
+	return []StudentCount{{SchoolID: 1, Students: 4}}, nil
+}
+
+func TestGetStatsCountsArtsStudents(t *testing.T) {
+	var asked []int64
+	svc := NewStatsService(nil, artsRepo{asked: &asked}, stubSettings{settings: &school.Settings{}})
+	got, err := svc.GetStats(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []int64{2, 3}; !reflect.DeepEqual(asked, want) {
+		t.Errorf("asked for events %v, want painting and drawing %v", asked, want)
+	}
+	if got.Schools[0].ArtsStudents != 4 {
+		t.Errorf("got %d arts students, want 4", got.Schools[0].ArtsStudents)
 	}
 }
