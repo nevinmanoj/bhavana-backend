@@ -3,7 +3,7 @@ package rbac
 import "testing"
 
 // The coordinator's permissions follow the table in
-// docs/feature todo/COORDINATOR-ROLE.md.
+// docs/done/COORDINATOR-ROLE.md.
 func TestCoordinatorPermissions(t *testing.T) {
 	granted := []Permission{
 		PermViewUser,

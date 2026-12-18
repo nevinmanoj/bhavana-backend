@@ -23,6 +23,16 @@ func parseStudentFilter(q url.Values) (school.StudentFilter, *errmap.BadRequestE
 		}
 		f.Category = &category
 	}
+	if v := q.Get("in_event"); v != "" {
+		inEvent, err := strconv.ParseBool(v)
+		if err != nil {
+			return f, &errmap.BadRequestError{
+				Param:  "in_event",
+				Reason: "must be true or false",
+			}
+		}
+		f.InEvent = &inEvent
+	}
 	if v := q.Get("school_id"); v != "" {
 		schoolId, err := util.ParseStrToInt64(v)
 		if err != nil {

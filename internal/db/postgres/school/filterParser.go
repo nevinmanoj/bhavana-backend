@@ -7,6 +7,10 @@ import (
 	"github.com/nevinmanoj/bhavana-backend/internal/domain/school"
 )
 
+// studentHasEntrySubquery matches a student who is a member of any entry,
+// the same rows studentEntryEventsColumn lists.
+const studentHasEntrySubquery = `(SELECT 1 FROM entry_members em WHERE em.student_id = s.id)`
+
 // appendStudentConditions turns the filter's own fields into WHERE
 // conditions, shared between the data query (buildStudentQuery) and the
 // count query (buildStudentCountQuery) so the two never drift out of sync.
@@ -18,6 +22,13 @@ func appendStudentConditions(conditions []string, args []any, f school.StudentFi
 	if f.Category != nil {
 		conditions = append(conditions, "s.category = ?")
 		args = append(args, *f.Category)
+	}
+	if f.InEvent != nil {
+		if *f.InEvent {
+			conditions = append(conditions, "EXISTS "+studentHasEntrySubquery)
+		} else {
+			conditions = append(conditions, "NOT EXISTS "+studentHasEntrySubquery)
+		}
 	}
 	return conditions, args
 }
