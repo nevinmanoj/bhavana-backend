@@ -13,7 +13,7 @@ const (
 	UserRoleJudge       UserRole = "judge"
 	UserRoleSchoolAdmin UserRole = "school_admin"
 	// UserRoleCoordinator runs the festival across every school without full
-	// admin rights. See docs/feature todo/COORDINATOR-ROLE.md.
+	// admin rights. See docs/done/COORDINATOR-ROLE.md.
 	UserRoleCoordinator UserRole = "coordinator"
 )
 
