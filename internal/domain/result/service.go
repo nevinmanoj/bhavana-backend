@@ -38,7 +38,12 @@ func (s *resultService) GenerateForEvent(ctx context.Context, tx *sqlx.Tx, event
 		return err
 	}
 
-	ranked := Rank(entries, standings)
+	tiebreak, err := s.repo.GetTiebreakConfig(ctx, tx, eventID)
+	if err != nil {
+		return err
+	}
+
+	ranked := Rank(entries, standings, tiebreak)
 	for i := range ranked {
 		ranked[i].EventID = eventID
 	}

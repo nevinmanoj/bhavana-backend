@@ -48,6 +48,51 @@ func (r *resultRepository) GetEntryTotals(ctx context.Context, db sqlx.ExtContex
 	return totals, nil
 }
 
+func (r *resultRepository) GetTiebreakConfig(ctx context.Context, db sqlx.ExtContext, eventID int64) (result.TiebreakConfig, error) {
+	cfg := result.TiebreakConfig{Averages: map[int64]map[int64]float64{}}
+
+	// The first N criteria by rank, N = the event's tie-break count. LIMIT
+	// clamps N to the number of criteria; N = 0 returns none (off).
+	err := sqlx.SelectContext(ctx, db, &cfg.Criteria, `
+		SELECT ec.id, ec.title
+		FROM event_criteria ec
+		WHERE ec.event_id = $1
+		ORDER BY ec.sort_order, ec.id
+		LIMIT (SELECT tiebreak_criteria_count FROM events WHERE id = $1)
+	`, eventID)
+	if err != nil {
+		return cfg, result.ErrInternal
+	}
+	if len(cfg.Criteria) == 0 {
+		return cfg, nil
+	}
+
+	// Same per-criterion average across judges that GetEntryTotals sums.
+	type row struct {
+		EntryID    int64   `db:"entry_id"`
+		CriteriaID int64   `db:"criteria_id"`
+		AvgScore   float64 `db:"avg_score"`
+	}
+	rows := []row{}
+	err = sqlx.SelectContext(ctx, db, &rows, `
+		SELECT s.entry_id, s.criteria_id, AVG(s.score) AS avg_score
+		FROM scores s
+		JOIN event_criteria ec ON ec.id = s.criteria_id
+		WHERE ec.event_id = $1
+		GROUP BY s.entry_id, s.criteria_id
+	`, eventID)
+	if err != nil {
+		return cfg, result.ErrInternal
+	}
+	for _, rw := range rows {
+		if cfg.Averages[rw.EntryID] == nil {
+			cfg.Averages[rw.EntryID] = map[int64]float64{}
+		}
+		cfg.Averages[rw.EntryID][rw.CriteriaID] = rw.AvgScore
+	}
+	return cfg, nil
+}
+
 func (r *resultRepository) GetStandingsMap(ctx context.Context, db sqlx.ExtContext, eventID int64) (map[int64]float64, error) {
 	type row struct {
 		Position int64   `db:"position"`
@@ -82,8 +127,8 @@ func (r *resultRepository) HasStandings(ctx context.Context, db sqlx.ExtContext,
 
 func (r *resultRepository) CreateResults(ctx context.Context, db sqlx.ExtContext, results []result.Result) error {
 	query := `
-		INSERT INTO results (event_id, entry_id, school_id, position, points, total_score)
-		VALUES (:event_id, :entry_id, :school_id, :position, :points, :total_score)
+		INSERT INTO results (event_id, entry_id, school_id, position, points, total_score, tiebreak_criterion)
+		VALUES (:event_id, :entry_id, :school_id, :position, :points, :total_score, :tiebreak_criterion)
 	`
 	_, err := sqlx.NamedExecContext(ctx, db, query, results)
 	if err != nil {
@@ -96,7 +141,7 @@ func (r *resultRepository) GetResultsByEventID(ctx context.Context, db sqlx.ExtC
 	results := []result.EventResult{}
 	query := `
 		SELECT r.entry_id, t.chest_number, r.school_id, sc.name AS school_name,
-		       r.total_score, r.position, r.points
+		       r.total_score, r.position, r.points, r.tiebreak_criterion
 		FROM results r
 		JOIN entries t   ON t.id = r.entry_id
 		JOIN schools sc  ON sc.id = r.school_id

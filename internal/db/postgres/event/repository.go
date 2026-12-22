@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"sort"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/nevinmanoj/bhavana-backend/internal/core"
@@ -87,6 +88,7 @@ func (r *eventRepository) CreateEvent(ctx context.Context, db sqlx.ExtContext, e
 			status,
 			category,
 			age_group,
+			tiebreak_criteria_count,
 			created_at
 		)
 		VALUES (
@@ -98,6 +100,7 @@ func (r *eventRepository) CreateEvent(ctx context.Context, db sqlx.ExtContext, e
 			:status,
 			:category,
 			:age_group,
+			:tiebreak_criteria_count,
 			:created_at
 		)
 		RETURNING id, created_at
@@ -245,12 +248,18 @@ func (r *eventRepository) GetEventCriteria(ctx context.Context, db sqlx.ExtConte
 		&criteria,
 		`SELECT * 
 		FROM event_criteria
-		WHERE event_id = $1`,
+		WHERE event_id = $1
+		ORDER BY id`,
 		eventID,
 	)
 	if err != nil {
 		return nil, event.ErrInternal
 	}
+	// Sorted here rather than in SQL so this read still works on a database
+	// that has not got the sort_order column yet (backend deploys first).
+	sort.SliceStable(criteria, func(i, j int) bool {
+		return criteria[i].SortOrder < criteria[j].SortOrder
+	})
 	return criteria, nil
 }
 func (r *eventRepository) CreateEventCriteria(ctx context.Context, db sqlx.ExtContext, criteriaToCreate *event.EventCriteria) error {
@@ -258,12 +267,14 @@ func (r *eventRepository) CreateEventCriteria(ctx context.Context, db sqlx.ExtCo
 		INSERT INTO event_criteria (
 			event_id,
 			title,
-			max_score
+			max_score,
+			sort_order
 		)
 		VALUES (
 			:event_id,
 			:title,
-			:max_score
+			:max_score,
+			:sort_order
 		)
 		RETURNING id, created_at					
 	`
@@ -278,6 +289,26 @@ func (r *eventRepository) CreateEventCriteria(ctx context.Context, db sqlx.ExtCo
 	}
 
 	return event.ErrInternal
+}
+func (r *eventRepository) UpdateEventCriteriaOrder(ctx context.Context, db sqlx.ExtContext, criteriaID int64, sortOrder int64) error {
+	_, err := db.ExecContext(ctx,
+		`UPDATE event_criteria SET sort_order = $1 WHERE id = $2`,
+		sortOrder, criteriaID,
+	)
+	if err != nil {
+		return errorMapper(err)
+	}
+	return nil
+}
+func (r *eventRepository) UpdateEventTiebreakCount(ctx context.Context, db sqlx.ExtContext, eventID int64, count int64) error {
+	_, err := db.ExecContext(ctx,
+		`UPDATE events SET tiebreak_criteria_count = $1 WHERE id = $2`,
+		count, eventID,
+	)
+	if err != nil {
+		return errorMapper(err)
+	}
+	return nil
 }
 func (r *eventRepository) DeleteEventCriteria(ctx context.Context, db sqlx.ExtContext, criteriaID int64) error {
 	query := `

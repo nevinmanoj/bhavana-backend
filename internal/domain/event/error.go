@@ -32,4 +32,5 @@ var (
 	ErrCriteriaRequired             = errors.New("At least one scoring criterion is required before the event can be opened for judging")
 	ErrChestNumbersNotDrawn        = errors.New("Chest numbers could not be drawn for this event")
 	ErrEventNotDeletable           = errors.New("Events can only be deleted while in DRAFT or PREPARING")
+	ErrInvalidTiebreakCount        = errors.New("Tie-break criteria count cannot be negative")
 )

@@ -113,6 +113,11 @@ func GetEventDomainErrorResponse(err error) ErrorResponse {
 			StatusCode: 403,
 			Message:    event.ErrFinalizeAdminOnly.Error(),
 		}
+	case event.ErrInvalidTiebreakCount:
+		return ErrorResponse{
+			StatusCode: 400,
+			Message:    event.ErrInvalidTiebreakCount.Error(),
+		}
 	case event.ErrCriteriaRequired:
 		return ErrorResponse{
 			StatusCode: 400,

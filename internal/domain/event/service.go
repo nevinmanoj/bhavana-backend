@@ -113,6 +113,9 @@ func (s *eventService) CreateEvent(ctx context.Context, event *EventDetails) err
 	return tx.Commit()
 }
 func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) error {
+	if event.SetTiebreakCount != nil && *event.SetTiebreakCount < 0 {
+		return ErrInvalidTiebreakCount
+	}
 	if len(event.Standings) == 0 {
 		return ErrStandingsRequired
 	}
@@ -153,11 +156,21 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 	}
 	defer tx.Rollback()
 	event.Event.CreatedAt = existingEvent.CreatedAt
+	//the tie-break count is not a core field: it may change until finalized
+	event.Event.TiebreakCriteriaCount = existingEvent.TiebreakCriteriaCount
 
 	//update the core fields
 	err = s.repo.UpdateEvent(ctx, tx, &event.Event)
 	if err != nil {
 		return err
+	}
+
+	//tie-break count: nil keeps the stored one
+	if event.SetTiebreakCount != nil && *event.SetTiebreakCount != existingEvent.TiebreakCriteriaCount {
+		if err := s.repo.UpdateEventTiebreakCount(ctx, tx, event.Event.ID, *event.SetTiebreakCount); err != nil {
+			return err
+		}
+		event.Event.TiebreakCriteriaCount = *event.SetTiebreakCount
 	}
 
 	//sync judges
@@ -393,20 +406,32 @@ func (s *eventService) syncEventCriterias(ctx context.Context, tx *sqlx.Tx, even
 			criteriaUpdated = true
 		}
 	}
-	// add new criterias
-	for _, c := range requested {
-		_, exists := existingMap[c.ID]
+	// add new criterias, and rank every criterion by its place in the
+	// request: the request order is the rank (display and tie-break order).
+	// Reordering alone is allowed until finalized
+	// (check_event_criteria_modification); adding stays setup-only.
+	for i, c := range requested {
+		order := int64(i + 1)
+		stored, exists := existingMap[c.ID]
 		if !exists {
 			if !canEditEventSetup(event.Event.Status) {
 				return ErrInvalidCriteriaAddition
 			}
 			// insert new criteria
 			if err := s.repo.CreateEventCriteria(ctx, tx, &EventCriteria{
-				EventID:  eventID,
-				Title:    c.Title,
-				MaxScore: c.MaxScore,
+				EventID:   eventID,
+				Title:     c.Title,
+				MaxScore:  c.MaxScore,
+				SortOrder: order,
 			}); err != nil {
 				return ErrInternal
+			}
+			criteriaUpdated = true
+			continue
+		}
+		if stored.SortOrder != order {
+			if err := s.repo.UpdateEventCriteriaOrder(ctx, tx, c.ID, order); err != nil {
+				return err
 			}
 			criteriaUpdated = true
 		}

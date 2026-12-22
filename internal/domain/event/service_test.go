@@ -80,3 +80,12 @@ func TestCanFinalize(t *testing.T) {
 		}
 	}
 }
+
+// A negative tie-break count is refused before anything is read or written.
+func TestUpdateEvent_NegativeTiebreakCount(t *testing.T) {
+	s := &eventService{}
+	count := int64(-1)
+	if err := s.UpdateEvent(t.Context(), &EventDetails{SetTiebreakCount: &count}); err != ErrInvalidTiebreakCount {
+		t.Fatalf("got %v, want ErrInvalidTiebreakCount", err)
+	}
+}

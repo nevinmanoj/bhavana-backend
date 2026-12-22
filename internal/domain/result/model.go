@@ -14,7 +14,10 @@ type Result struct {
 	Position   *int64    `db:"position"` // NULL = unscored, excluded from ranking
 	Points     *float64  `db:"points"`   // NULL = unscored, or no mapping for this position
 	TotalScore float64   `db:"total_score"`
-	CreatedAt  time.Time `db:"created_at"`
+	// TiebreakCriterion: title of the criterion that separated this entry from
+	// a neighbour with the same total. NULL = no tie on total, or shared position.
+	TiebreakCriterion *string   `db:"tiebreak_criterion"`
+	CreatedAt         time.Time `db:"created_at"`
 }
 
 // EntryTotal is an entry's aggregate score for an event, the input to Rank.
@@ -26,6 +29,21 @@ type EntryTotal struct {
 	ChestNumber *int64  `db:"chest_number"`
 	TotalScore  float64 `db:"total_score"`
 	HasScores   bool    `db:"has_scores"`
+}
+
+// TiebreakCriterion is one criterion used to break a tie on total.
+type TiebreakCriterion struct {
+	ID    int64  `db:"id"`
+	Title string `db:"title"`
+}
+
+// TiebreakConfig is the input Rank breaks ties with: the criteria to compare,
+// in rank order (already cut to the event's tie-break count), and each
+// entry's average score per criterion (entryID -> criteriaID -> average).
+// The zero value turns the tie-break off.
+type TiebreakConfig struct {
+	Criteria []TiebreakCriterion
+	Averages map[int64]map[int64]float64
 }
 
 // response / aggregate models
@@ -42,6 +60,7 @@ type EventResult struct {
 	TotalScore  float64  `db:"total_score" json:"total_score"`
 	Position    *int64   `db:"position" json:"position"`
 	Points      *float64 `db:"points" json:"points"`
+	TiebreakCriterion *string `db:"tiebreak_criterion" json:"tiebreak_criterion"`
 }
 
 // LeaderboardRow is one entry's mapped result joined with its school and

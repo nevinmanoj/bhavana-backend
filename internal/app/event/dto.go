@@ -15,6 +15,9 @@ type CreateEventRequest struct {
 	Status              core.EventStatus      `json:"status" validate:"required,event_status"`
 	Category          core.Category           `json:"category" validate:"required,event_category"`
 	AgeGroup          core.AgeGroup           `json:"age_group" validate:"required,age_group"`
+	// How many criteria, in request order, break a tie on total. Create:
+	// nil = 1. Update: nil keeps the stored count; may change until finalized.
+	TiebreakCriteriaCount *int64          `json:"tiebreak_criteria_count" validate:"omitempty,gte=0"`
 	Judges            []EventJudgeRequest     `json:"judges"`
 	Criteria          []EventCriteriaRequest  `json:"criteria"`
 	Standings         []EventStandingRequest  `json:"standings" validate:"required,min=1,dive"`
@@ -53,6 +56,7 @@ type EventResponse struct {
 	Status              core.EventStatus `json:"status"`
 	Category            core.Category    `json:"category"`
 	AgeGroup            core.AgeGroup    `json:"age_group"`
+	TiebreakCriteriaCount int64          `json:"tiebreak_criteria_count"`
 	CreatedAt           string           `json:"created_at"`
 }
 type EventDetailsResponse struct {
@@ -67,9 +71,10 @@ type EventJudgeResponse struct {
 	Deleted bool   `json:"deleted"`
 }
 type EventCriteriaResponse struct {
-	ID       int64   `json:"id"`
-	Title    string  `json:"title"`
-	MaxScore float64 `json:"max_score"`
+	ID        int64   `json:"id"`
+	Title     string  `json:"title"`
+	MaxScore  float64 `json:"max_score"`
+	SortOrder int64   `json:"sort_order"`
 }
 type EventStandingResponse struct {
 	ID       int64   `json:"id"`
@@ -89,9 +94,10 @@ func ToEventDetailsResponse(details *event.EventDetails) EventDetailsResponse {
 	criteria := make([]EventCriteriaResponse, len(details.Criteria))
 	for i, c := range details.Criteria {
 		criteria[i] = EventCriteriaResponse{
-			ID:       c.ID,
-			Title:    c.Title,
-			MaxScore: c.MaxScore,
+			ID:        c.ID,
+			Title:     c.Title,
+			MaxScore:  c.MaxScore,
+			SortOrder: c.SortOrder,
 		}
 	}
 	standings := make([]EventStandingResponse, len(details.Standings))
@@ -121,6 +127,7 @@ func ToEventResponse(e *event.Event) EventResponse {
 		Status:              e.Status,
 		Category:            e.Category,
 		AgeGroup:            e.AgeGroup,
+		TiebreakCriteriaCount: e.TiebreakCriteriaCount,
 		CreatedAt:           e.CreatedAt.Format("2006-01-02 15:04:05"),
 	}
 }

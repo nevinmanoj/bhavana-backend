@@ -11,6 +11,9 @@ type EventDetails struct {
 	Judges    []EventJudge
 	Criteria  []EventCriteria
 	Standings []EventStanding
+	// SetTiebreakCount: on update, the new tie-break count; nil keeps the
+	// stored one. Create reads Event.TiebreakCriteriaCount instead.
+	SetTiebreakCount *int64
 }
 
 type Event struct {
@@ -23,6 +26,9 @@ type Event struct {
 	Status            core.EventStatus `db:"status"`
 	Category          core.Category    `db:"category"`
 	AgeGroup          core.AgeGroup    `db:"age_group"`
+	// TiebreakCriteriaCount: how many criteria, in SortOrder, break a tie on
+	// total score at finalize. 0 = off.
+	TiebreakCriteriaCount int64        `db:"tiebreak_criteria_count"`
 	CreatedAt         time.Time        `db:"created_at"`
 }
 
@@ -40,6 +46,7 @@ type EventCriteria struct {
 	EventID   int64     `db:"event_id"`
 	Title     string    `db:"title"`
 	MaxScore  float64   `db:"max_score"`
+	SortOrder int64     `db:"sort_order"` // rank: display and tie-break order
 	CreatedAt time.Time `db:"created_at"`
 }
 

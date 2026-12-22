@@ -99,16 +99,21 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tiebreakCount := int64(1)
+	if req.TiebreakCriteriaCount != nil {
+		tiebreakCount = *req.TiebreakCriteriaCount
+	}
 	eventToCreate := event.EventDetails{
 		Event: event.Event{
-			Title:               req.Title,
-			Description:         req.Description,
-			MinMembers:          req.MinMembers,
-			MaxMembers:          req.MaxMembers,
-			MaxEntriesPerSchool: req.MaxEntriesPerSchool,
-			Status:              req.Status,
-			Category:            req.Category,
-			AgeGroup:            req.AgeGroup,
+			Title:                 req.Title,
+			Description:           req.Description,
+			MinMembers:            req.MinMembers,
+			MaxMembers:            req.MaxMembers,
+			MaxEntriesPerSchool:   req.MaxEntriesPerSchool,
+			Status:                req.Status,
+			Category:              req.Category,
+			AgeGroup:              req.AgeGroup,
+			TiebreakCriteriaCount: tiebreakCount,
 		},
 		Judges:    paresejudgeReqs(req.Judges),
 		Criteria:  parseCriteriaReqs(req.Criteria),
@@ -161,9 +166,10 @@ func (h *EventHandler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 			Category:            req.Category,
 			AgeGroup:            req.AgeGroup,
 		},
-		Judges:    paresejudgeReqs(req.Judges),
-		Criteria:  parseCriteriaReqs(req.Criteria),
-		Standings: parseStandingReqs(req.Standings),
+		Judges:           paresejudgeReqs(req.Judges),
+		Criteria:         parseCriteriaReqs(req.Criteria),
+		Standings:        parseStandingReqs(req.Standings),
+		SetTiebreakCount: req.TiebreakCriteriaCount,
 	}
 
 	eventId, err := util.ParseStrToInt64(eventIdStr)
