@@ -58,6 +58,15 @@ func NewValidator()*validator.Validate {
 		return ageGroup.IsValid()
 	})
 
+	//register event scoring mode validation
+	v.RegisterValidation("scoring_mode", func(fl validator.FieldLevel) bool {
+		mode, ok := fl.Field().Interface().(core.ScoringMode)
+		if !ok {
+			return false
+		}
+		return mode.IsValid()
+	})
+
 	//register school status validation
 	v.RegisterValidation("school_status", func(fl validator.FieldLevel) bool {
 		status, ok := fl.Field().Interface().(core.SchoolStatus)

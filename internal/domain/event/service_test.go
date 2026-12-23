@@ -62,6 +62,29 @@ func TestCanEditEventSetup(t *testing.T) {
 	}
 }
 
+// canAddJudge must mirror check_event_judge_modification (P0205): judges can
+// be added in draft, preparing, open and closed, and not while registration
+// runs or once finalized.
+func TestCanAddJudge(t *testing.T) {
+	tests := []struct {
+		status core.EventStatus
+		want   bool
+	}{
+		{core.EventStatusDraft, true},
+		{core.EventStatusRegistrationOpen, false},
+		{core.EventStatusRegistrationClosed, false},
+		{core.EventStatusPreparing, true},
+		{core.EventStatusOpen, true},
+		{core.EventStatusClosed, true},
+		{core.EventStatusFinalized, false},
+	}
+	for _, tt := range tests {
+		if got := canAddJudge(tt.status); got != tt.want {
+			t.Errorf("canAddJudge(%s) = %v, want %v", tt.status, got, tt.want)
+		}
+	}
+}
+
 // Finalizing is permanent, so only admins may; coordinators run every other
 // status change.
 func TestCanFinalize(t *testing.T) {
@@ -87,5 +110,39 @@ func TestUpdateEvent_NegativeTiebreakCount(t *testing.T) {
 	count := int64(-1)
 	if err := s.UpdateEvent(t.Context(), &EventDetails{SetTiebreakCount: &count}); err != ErrInvalidTiebreakCount {
 		t.Fatalf("got %v, want ErrInvalidTiebreakCount", err)
+	}
+}
+
+// A new event without a scoring mode gets one from its member count. Checked
+// through CreateEvent's own validation, which runs before anything touches
+// the DB: with no standings it stops at ErrStandingsRequired.
+func TestCreateEvent_DefaultsScoringMode(t *testing.T) {
+	tests := []struct {
+		maxMembers int64
+		want       core.ScoringMode
+	}{
+		{1, core.ScoringModePositions},
+		{4, core.ScoringModeMarks},
+	}
+	for _, tt := range tests {
+		s := &eventService{}
+		details := &EventDetails{Event: Event{MaxMembers: tt.maxMembers}}
+		if err := s.CreateEvent(t.Context(), details); err != ErrStandingsRequired {
+			t.Fatalf("got %v, want ErrStandingsRequired", err)
+		}
+		if details.Event.ScoringMode != tt.want {
+			t.Errorf("max %d members: mode %q, want %q", tt.maxMembers, details.Event.ScoringMode, tt.want)
+		}
+	}
+}
+
+func TestInvalidScoringModeRefused(t *testing.T) {
+	s := &eventService{}
+	bad := core.ScoringMode("ranks")
+	if err := s.CreateEvent(t.Context(), &EventDetails{Event: Event{ScoringMode: bad}}); err != ErrInvalidScoringMode {
+		t.Errorf("CreateEvent: got %v, want ErrInvalidScoringMode", err)
+	}
+	if err := s.UpdateEvent(t.Context(), &EventDetails{SetScoringMode: &bad}); err != ErrInvalidScoringMode {
+		t.Errorf("UpdateEvent: got %v, want ErrInvalidScoringMode", err)
 	}
 }

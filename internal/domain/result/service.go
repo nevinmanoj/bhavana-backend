@@ -5,12 +5,14 @@ import (
 	"sort"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/nevinmanoj/bhavana-backend/internal/core"
 )
 
 type ResultService interface {
-	// GenerateForEvent ranks every entry in the event from its aggregate score,
-	// maps each rank onto the event's standings, and bulk-inserts the
-	// immutable results snapshot. Runs inside the caller's finalize
+	// GenerateForEvent ranks every entry in the event from its aggregate score
+	// (or, for an event scored by positions, takes the positions the judges
+	// gave), maps each position onto the event's standings, and bulk-inserts
+	// the immutable results snapshot. Runs inside the caller's finalize
 	// transaction. Satisfies event.ResultGenerator.
 	GenerateForEvent(ctx context.Context, tx *sqlx.Tx, eventID int64) error
 
@@ -37,13 +39,25 @@ func (s *resultService) GenerateForEvent(ctx context.Context, tx *sqlx.Tx, event
 	if err != nil {
 		return err
 	}
-
-	tiebreak, err := s.repo.GetTiebreakConfig(ctx, tx, eventID)
+	mode, err := s.repo.GetScoringMode(ctx, tx, eventID)
 	if err != nil {
 		return err
 	}
 
-	ranked := Rank(entries, standings, tiebreak)
+	var ranked []Result
+	if mode == core.ScoringModePositions {
+		placements, err := s.repo.GetPlacements(ctx, tx, eventID)
+		if err != nil {
+			return err
+		}
+		ranked = RankByPlacement(entries, placements, standings)
+	} else {
+		tiebreak, err := s.repo.GetTiebreakConfig(ctx, tx, eventID)
+		if err != nil {
+			return err
+		}
+		ranked = Rank(entries, standings, tiebreak)
+	}
 	for i := range ranked {
 		ranked[i].EventID = eventID
 	}
@@ -71,15 +85,40 @@ func (s *resultService) GetReadiness(ctx context.Context, eventID int64) (*Final
 	if err != nil {
 		return nil, err
 	}
+	hasStandings, err := s.repo.HasStandings(ctx, s.db, eventID)
+	if err != nil {
+		return nil, err
+	}
+	mode, err := s.repo.GetScoringMode(ctx, s.db, eventID)
+	if err != nil {
+		return nil, err
+	}
+
+	if mode == core.ScoringModePositions {
+		placements, err := s.repo.GetPlacements(ctx, s.db, eventID)
+		if err != nil {
+			return nil, err
+		}
+		standings, err := s.repo.GetStandingsMap(ctx, s.db, eventID)
+		if err != nil {
+			return nil, err
+		}
+		return &FinalizeReadiness{
+			ScoringMode:     mode,
+			TotalEntries:    totalEntries,
+			UnscoredEntries: []UnscoredEntry{},
+			JudgeGaps:       []JudgeGap{},
+			HasStandings:    hasStandings,
+			PlacedCount:     int64(len(placements)),
+			EmptyPositions:  emptyPositions(standings, placements),
+		}, nil
+	}
+
 	unscored, err := s.repo.GetUnscoredEntries(ctx, s.db, eventID)
 	if err != nil {
 		return nil, err
 	}
 	judgeGaps, err := s.repo.GetJudgeGaps(ctx, s.db, eventID)
-	if err != nil {
-		return nil, err
-	}
-	hasStandings, err := s.repo.HasStandings(ctx, s.db, eventID)
 	if err != nil {
 		return nil, err
 	}
@@ -92,11 +131,30 @@ func (s *resultService) GetReadiness(ctx context.Context, eventID int64) (*Final
 	}
 
 	return &FinalizeReadiness{
+		ScoringMode:     mode,
 		TotalEntries:    totalEntries,
 		UnscoredEntries: unscored,
 		JudgeGaps:       judgeGaps,
 		HasStandings:    hasStandings,
+		EmptyPositions:  []int64{},
 	}, nil
+}
+
+// emptyPositions lists, ascending, the positions in the points list that no
+// placed entry holds.
+func emptyPositions(standings map[int64]float64, placements map[int64]int64) []int64 {
+	held := map[int64]bool{}
+	for _, pos := range placements {
+		held[pos] = true
+	}
+	empty := []int64{}
+	for pos := range standings {
+		if !held[pos] {
+			empty = append(empty, pos)
+		}
+	}
+	sort.Slice(empty, func(i, j int) bool { return empty[i] < empty[j] })
+	return empty
 }
 
 func (s *resultService) GetLeaderboard(ctx context.Context, filter LeaderboardFilter) ([]LeaderboardSchoolScore, error) {

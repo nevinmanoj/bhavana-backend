@@ -14,6 +14,9 @@ type AccessService interface {
 	CanCreateStudent(ctx context.Context, schoolID int64) (bool, error)
 	CanCreateEntry(ctx context.Context, schoolID int64) (bool, error)
 	CanModifyEntry(ctx context.Context, entryID int64) (bool, error)
+	// CanJudgeEvent: an admin, or a judge assigned to the event. Guards the
+	// shared positions sheet, which any of the event's judges may edit.
+	CanJudgeEvent(ctx context.Context, eventID int64) (bool, error)
 	// CallerIsActive is false once the caller's account has been deleted. Login
 	// tokens outlive a delete, so score writes check this.
 	CallerIsActive(ctx context.Context) (bool, error)
@@ -92,6 +95,19 @@ func (s *accessService) CanModifyScore(ctx context.Context, scoreID int64) (bool
 		return false, err
 	}
 	return canAccess, nil
+}
+
+// events
+func (s *accessService) CanJudgeEvent(ctx context.Context, eventID int64) (bool, error) {
+	userID := ctx.Value(middleware.ContextUserID).(int64)
+	role := ctx.Value(middleware.ContextUserRole).(rbac.UserRole)
+	if role == rbac.UserRoleAdmin {
+		return true, nil
+	}
+	if role != rbac.UserRoleJudge {
+		return false, nil
+	}
+	return s.repo.IsEventJudge(ctx, s.db, eventID, userID)
 }
 
 func (s *accessService) CallerIsActive(ctx context.Context) (bool, error) {

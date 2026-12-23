@@ -2,6 +2,8 @@ package result
 
 import (
 	"time"
+
+	"github.com/nevinmanoj/bhavana-backend/internal/core"
 )
 
 // Result is a single persisted row of the immutable results snapshot,
@@ -118,9 +120,19 @@ type JudgeGap struct {
 // FinalizeReadiness summarises whether an event is ready to finalize. It is
 // advisory only — the service never blocks finalize on judging gaps, only
 // on HasStandings being false (enforced by the event service, not here).
+//
+// For an event scored by positions, UnscoredEntries and JudgeGaps are always
+// empty (judges fill one shared sheet, and most entries are never placed);
+// PlacedCount and EmptyPositions describe the sheet instead.
 type FinalizeReadiness struct {
-	TotalEntries    int64           `json:"total_entries"`
-	UnscoredEntries []UnscoredEntry `json:"unscored_entries"`
-	JudgeGaps       []JudgeGap      `json:"judge_gaps"`
-	HasStandings    bool            `json:"has_standings"`
+	ScoringMode     core.ScoringMode `json:"scoring_mode"`
+	TotalEntries    int64            `json:"total_entries"`
+	UnscoredEntries []UnscoredEntry  `json:"unscored_entries"`
+	JudgeGaps       []JudgeGap       `json:"judge_gaps"`
+	HasStandings    bool             `json:"has_standings"`
+	// PlacedCount: entries the judges have given a position (positions mode).
+	PlacedCount int64 `json:"placed_count"`
+	// EmptyPositions: positions in the points list that nobody holds yet,
+	// ascending (positions mode).
+	EmptyPositions []int64 `json:"empty_positions"`
 }

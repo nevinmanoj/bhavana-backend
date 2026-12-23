@@ -89,6 +89,7 @@ func (r *eventRepository) CreateEvent(ctx context.Context, db sqlx.ExtContext, e
 			category,
 			age_group,
 			tiebreak_criteria_count,
+			scoring_mode,
 			created_at
 		)
 		VALUES (
@@ -101,6 +102,7 @@ func (r *eventRepository) CreateEvent(ctx context.Context, db sqlx.ExtContext, e
 			:category,
 			:age_group,
 			:tiebreak_criteria_count,
+			:scoring_mode,
 			:created_at
 		)
 		RETURNING id, created_at
@@ -304,6 +306,16 @@ func (r *eventRepository) UpdateEventTiebreakCount(ctx context.Context, db sqlx.
 	_, err := db.ExecContext(ctx,
 		`UPDATE events SET tiebreak_criteria_count = $1 WHERE id = $2`,
 		count, eventID,
+	)
+	if err != nil {
+		return errorMapper(err)
+	}
+	return nil
+}
+func (r *eventRepository) UpdateEventScoringMode(ctx context.Context, db sqlx.ExtContext, eventID int64, mode core.ScoringMode) error {
+	_, err := db.ExecContext(ctx,
+		`UPDATE events SET scoring_mode = $1 WHERE id = $2`,
+		mode, eventID,
 	)
 	if err != nil {
 		return errorMapper(err)

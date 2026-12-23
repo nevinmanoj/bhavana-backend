@@ -48,6 +48,8 @@ func errorMapper(err error) error {
 			return event.ErrEventNotDeletable
 		case "P0218":
 			return event.ErrEventFinalized
+		case "P0219":
+			return event.ErrScoringModeLocked
 		default:
 			return event.ErrInternal
 		}

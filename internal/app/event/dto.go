@@ -18,6 +18,10 @@ type CreateEventRequest struct {
 	// How many criteria, in request order, break a tie on total. Create:
 	// nil = 1. Update: nil keeps the stored count; may change until finalized.
 	TiebreakCriteriaCount *int64          `json:"tiebreak_criteria_count" validate:"omitempty,gte=0"`
+	// marks or positions. Create: nil = positions for solo events, marks for
+	// group events. Update: nil keeps the stored mode; may change only in
+	// draft or preparing.
+	ScoringMode       *core.ScoringMode       `json:"scoring_mode" validate:"omitempty,scoring_mode"`
 	Judges            []EventJudgeRequest     `json:"judges"`
 	Criteria          []EventCriteriaRequest  `json:"criteria"`
 	Standings         []EventStandingRequest  `json:"standings" validate:"required,min=1,dive"`
@@ -57,6 +61,7 @@ type EventResponse struct {
 	Category            core.Category    `json:"category"`
 	AgeGroup            core.AgeGroup    `json:"age_group"`
 	TiebreakCriteriaCount int64          `json:"tiebreak_criteria_count"`
+	ScoringMode         core.ScoringMode `json:"scoring_mode"`
 	CreatedAt           string           `json:"created_at"`
 }
 type EventDetailsResponse struct {
@@ -128,6 +133,7 @@ func ToEventResponse(e *event.Event) EventResponse {
 		Category:            e.Category,
 		AgeGroup:            e.AgeGroup,
 		TiebreakCriteriaCount: e.TiebreakCriteriaCount,
+		ScoringMode:         e.ScoringMode.Effective(),
 		CreatedAt:           e.CreatedAt.Format("2006-01-02 15:04:05"),
 	}
 }

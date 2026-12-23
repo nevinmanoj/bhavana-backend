@@ -79,7 +79,9 @@ func (r *dashboardRepository) GetEventFacts(ctx context.Context, db sqlx.ExtCont
 		       (SELECT COUNT(*) FROM event_judges ej   WHERE ej.event_id = e.id) AS judges,
 		       (SELECT COUNT(*) FROM event_criteria ec WHERE ec.event_id = e.id) AS criteria,
 		       (SELECT COUNT(*) FROM entries t         WHERE t.event_id = e.id)  AS entries,
-		       EXISTS (SELECT 1 FROM event_standings es WHERE es.event_id = e.id) AS has_standings
+		       EXISTS (SELECT 1 FROM event_standings es WHERE es.event_id = e.id) AS has_standings,
+		       e.scoring_mode,
+		       (SELECT COUNT(*) FROM entry_placements p WHERE p.event_id = e.id) AS placed
 		FROM events e
 		WHERE e.status NOT IN ($1, $2)
 		ORDER BY e.title ASC, e.id ASC
@@ -105,6 +107,8 @@ func (r *dashboardRepository) GetJudgeScored(ctx context.Context, db sqlx.ExtCon
 		    AND s.entry_id    IN (SELECT id FROM entries        WHERE event_id = ej.event_id)
 		    AND s.criteria_id IN (SELECT id FROM event_criteria WHERE event_id = ej.event_id)
 		WHERE e.status IN ($1, $2)
+		  -- events scored by positions have no per-judge scores
+		  AND e.scoring_mode = 'marks'
 		  -- a deleted judge will never finish; their given scores still count
 		  AND u.deleted_at IS NULL
 		GROUP BY ej.event_id, u.id, u.name

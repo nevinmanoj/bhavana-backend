@@ -149,3 +149,47 @@ func Rank(entries []EntryTotal, standings map[int64]float64, tb TiebreakConfig) 
 
 	return results
 }
+
+// RankByPlacement builds the results of an event scored by positions: the
+// judges have already given each placed entry its position (placements:
+// entryID -> position), so nothing is ranked here. It is a pure function,
+// like Rank (see ranking_test.go).
+//
+// A placed entry gets its position and that position's full points; several
+// entries may share a position and each gets the full points. Entries the
+// judges did not place get Position == nil, Points == nil, like unscored
+// entries in Rank. TotalScore is 0 (results.total_score is NOT NULL; there
+// is no score in this mode) and there is never a tie-break.
+//
+// Placed entries come first, by position then chest number, then the rest by
+// chest number.
+func RankByPlacement(entries []EntryTotal, placements map[int64]int64, standings map[int64]float64) []Result {
+	sorted := make([]EntryTotal, len(entries))
+	copy(sorted, entries)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		pi, iPlaced := placements[sorted[i].EntryID]
+		pj, jPlaced := placements[sorted[j].EntryID]
+		if iPlaced != jPlaced {
+			return iPlaced
+		}
+		if iPlaced && pi != pj {
+			return pi < pj
+		}
+		return chestLess(sorted[i].ChestNumber, sorted[j].ChestNumber)
+	})
+
+	results := make([]Result, 0, len(sorted))
+	for _, t := range sorted {
+		r := Result{EntryID: t.EntryID, SchoolID: t.SchoolID}
+		if pos, ok := placements[t.EntryID]; ok {
+			position := pos
+			r.Position = &position
+			if p, ok := standings[pos]; ok {
+				points := p
+				r.Points = &points
+			}
+		}
+		results = append(results, r)
+	}
+	return results
+}

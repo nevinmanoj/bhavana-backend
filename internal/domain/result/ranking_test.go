@@ -300,3 +300,94 @@ func TestRank_SharedPositionHasNoNote(t *testing.T) {
 	got := Rank(tiedEntries, nil, tb)
 	checkRows(t, got, []wantRow{{1, 1, "C1"}, {2, 2, ""}, {3, 2, ""}})
 }
+
+func chest(n int64) *int64 { return &n }
+
+func TestRankByPlacement(t *testing.T) {
+	entries := []EntryTotal{
+		{EntryID: 1, SchoolID: 10, ChestNumber: chest(5)},
+		{EntryID: 2, SchoolID: 20, ChestNumber: chest(3)},
+		{EntryID: 3, SchoolID: 30, ChestNumber: chest(9)},
+		{EntryID: 4, SchoolID: 40, ChestNumber: chest(1)},
+		{EntryID: 5, SchoolID: 50, ChestNumber: chest(2)},
+	}
+	// two entries share 2nd; entry 4 is placed on a position with no points
+	// row (the DB refuses this, but stay safe); entry 5 is not placed
+	placements := map[int64]int64{1: 2, 2: 1, 3: 2, 4: 7}
+	standings := map[int64]float64{1: 10, 2: 7, 3: 5}
+
+	got := RankByPlacement(entries, placements, standings)
+
+	want := []struct {
+		entryID  int64
+		schoolID int64
+		position *int64
+		points   *float64
+	}{
+		{2, 20, chest(1), ptrF(10)},
+		{1, 10, chest(2), ptrF(7)}, // chest 5 before chest 9 within 2nd
+		{3, 30, chest(2), ptrF(7)},
+		{4, 40, chest(7), nil},
+		{5, 50, nil, nil},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("expected %d results, got %d", len(want), len(got))
+	}
+	for i, w := range want {
+		r := got[i]
+		if r.EntryID != w.entryID || r.SchoolID != w.schoolID {
+			t.Fatalf("row %d: expected entry %d (school %d), got entry %d (school %d)", i, w.entryID, w.schoolID, r.EntryID, r.SchoolID)
+		}
+		if !eqI(r.Position, w.position) {
+			t.Fatalf("entry %d: expected position %v, got %v", w.entryID, deref(w.position), deref(r.Position))
+		}
+		if !eqF(r.Points, w.points) {
+			t.Fatalf("entry %d: expected points %v, got %v", w.entryID, derefF(w.points), derefF(r.Points))
+		}
+		if r.TotalScore != 0 || r.TiebreakCriterion != nil {
+			t.Fatalf("entry %d: expected no score and no tie-break", w.entryID)
+		}
+	}
+}
+
+func TestRankByPlacement_NothingPlaced(t *testing.T) {
+	entries := []EntryTotal{{EntryID: 1, ChestNumber: chest(2)}, {EntryID: 2, ChestNumber: chest(1)}}
+	got := RankByPlacement(entries, map[int64]int64{}, map[int64]float64{1: 10})
+	if len(got) != 2 || got[0].EntryID != 2 || got[1].EntryID != 1 {
+		t.Fatalf("expected both entries, by chest number, got %+v", got)
+	}
+	for _, r := range got {
+		if r.Position != nil || r.Points != nil {
+			t.Fatalf("entry %d: expected no position or points", r.EntryID)
+		}
+	}
+}
+
+func ptrF(v float64) *float64 { return &v }
+func eqI(a, b *int64) bool    { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
+func eqF(a, b *float64) bool  { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
+func deref(p *int64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+func derefF(p *float64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func TestEmptyPositions(t *testing.T) {
+	standings := map[int64]float64{1: 10, 2: 7, 3: 5, 4: 2}
+	// 2nd is shared, 1st and 4th are empty
+	got := emptyPositions(standings, map[int64]int64{11: 2, 12: 2, 13: 3})
+	want := []int64{1, 4}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got := emptyPositions(standings, map[int64]int64{1: 1, 2: 2, 3: 3, 4: 4}); len(got) != 0 {
+		t.Fatalf("every position held: got %v, want none", got)
+	}
+}

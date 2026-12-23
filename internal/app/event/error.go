@@ -118,6 +118,16 @@ func GetEventDomainErrorResponse(err error) ErrorResponse {
 			StatusCode: 400,
 			Message:    event.ErrInvalidTiebreakCount.Error(),
 		}
+	case event.ErrInvalidScoringMode:
+		return ErrorResponse{
+			StatusCode: 400,
+			Message:    event.ErrInvalidScoringMode.Error(),
+		}
+	case event.ErrScoringModeLocked:
+		return ErrorResponse{
+			StatusCode: 409,
+			Message:    event.ErrScoringModeLocked.Error(),
+		}
 	case event.ErrCriteriaRequired:
 		return ErrorResponse{
 			StatusCode: 400,

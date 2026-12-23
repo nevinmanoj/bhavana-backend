@@ -79,6 +79,12 @@ func (s *eventService) GetAllEvents(ctx context.Context, filter EventFilter) ([]
 	return events, nil
 }
 func (s *eventService) CreateEvent(ctx context.Context, event *EventDetails) error {
+	if event.Event.ScoringMode == "" {
+		event.Event.ScoringMode = core.DefaultScoringMode(event.Event.MaxMembers)
+	}
+	if !event.Event.ScoringMode.IsValid() {
+		return ErrInvalidScoringMode
+	}
 	if len(event.Standings) == 0 {
 		return ErrStandingsRequired
 	}
@@ -115,6 +121,9 @@ func (s *eventService) CreateEvent(ctx context.Context, event *EventDetails) err
 func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) error {
 	if event.SetTiebreakCount != nil && *event.SetTiebreakCount < 0 {
 		return ErrInvalidTiebreakCount
+	}
+	if event.SetScoringMode != nil && !event.SetScoringMode.IsValid() {
+		return ErrInvalidScoringMode
 	}
 	if len(event.Standings) == 0 {
 		return ErrStandingsRequired
@@ -158,6 +167,7 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 	event.Event.CreatedAt = existingEvent.CreatedAt
 	//the tie-break count is not a core field: it may change until finalized
 	event.Event.TiebreakCriteriaCount = existingEvent.TiebreakCriteriaCount
+	event.Event.ScoringMode = existingEvent.ScoringMode.Effective()
 
 	//update the core fields
 	err = s.repo.UpdateEvent(ctx, tx, &event.Event)
@@ -171,6 +181,18 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 			return err
 		}
 		event.Event.TiebreakCriteriaCount = *event.SetTiebreakCount
+	}
+
+	//scoring mode: nil keeps the stored one. It decides what judges enter,
+	//so it is fixed once judging can start (P0219 in the DB)
+	if event.SetScoringMode != nil && *event.SetScoringMode != event.Event.ScoringMode {
+		if !canEditEventSetup(existingEvent.Status) {
+			return ErrScoringModeLocked
+		}
+		if err := s.repo.UpdateEventScoringMode(ctx, tx, event.Event.ID, *event.SetScoringMode); err != nil {
+			return err
+		}
+		event.Event.ScoringMode = *event.SetScoringMode
 	}
 
 	//sync judges
@@ -208,6 +230,14 @@ func checkStatusUnchanged(stored, requested core.EventStatus) error {
 // draft-only (see the explicit core.EventStatusDraft check in UpdateEvent).
 func canEditEventSetup(status core.EventStatus) bool {
 	return status == core.EventStatusDraft || status == core.EventStatusPreparing
+}
+
+// canAddJudge mirrors check_event_judge_modification in the DB and the
+// frontend's constants/eventStatuses.ts helper of the same name: judges can be
+// added during setup and while judging is open or closed, but not while
+// registration is running or once the event is finalized.
+func canAddJudge(status core.EventStatus) bool {
+	return canEditEventSetup(status) || status == core.EventStatusOpen || status == core.EventStatusClosed
 }
 
 // canFinalize: finalizing is permanent and locks the results, so it stays with
@@ -251,7 +281,9 @@ func (s *eventService) UpdateEventStatus(ctx context.Context, eventID int64, sta
 	//every transition into 'open' (including re-opening from closed) is cheap
 	//and mirrors the standings check just above rather than trusting the count
 	//stayed the same.
-	if status == core.EventStatusOpen {
+	//events scored by positions have nothing to score against: judges pick
+	//from the standings, which finalize already requires
+	if status == core.EventStatusOpen && existingEvent.ScoringMode.Effective() == core.ScoringModeMarks {
 		criteria, err := s.repo.GetEventCriteria(ctx, s.db, eventID)
 		if err != nil {
 			return err
@@ -344,7 +376,7 @@ func (s *eventService) syncEventJudges(ctx context.Context, tx *sqlx.Tx, event *
 	// insert new judges
 	for _, j := range requested {
 		if !existingMap[j.UserID] {
-			if event.Event.Status == core.EventStatusFinalized {
+			if !canAddJudge(event.Event.Status) {
 				return ErrInvalidJudgeAssignment
 			}
 			// Check if the user exists as a judge
@@ -355,11 +387,13 @@ func (s *eventService) syncEventJudges(ctx context.Context, tx *sqlx.Tx, event *
 			if !exists {
 				return ErrInvalidJudge
 			}
+			// the repository maps a refusal from check_event_judge_modification
+			// to a domain error; pass it on rather than hiding it as internal
 			if err := s.repo.CreateEventJudge(ctx, tx, &EventJudge{
 				EventID: eventID,
 				UserID:  j.UserID,
 			}); err != nil {
-				return ErrInternal
+				return err
 			}
 		}
 	}

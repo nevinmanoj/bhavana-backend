@@ -14,6 +14,9 @@ type EventDetails struct {
 	// SetTiebreakCount: on update, the new tie-break count; nil keeps the
 	// stored one. Create reads Event.TiebreakCriteriaCount instead.
 	SetTiebreakCount *int64
+	// SetScoringMode: on update, the new scoring mode; nil keeps the stored
+	// one. Create reads Event.ScoringMode instead.
+	SetScoringMode *core.ScoringMode
 }
 
 type Event struct {
@@ -29,6 +32,9 @@ type Event struct {
 	// TiebreakCriteriaCount: how many criteria, in SortOrder, break a tie on
 	// total score at finalize. 0 = off.
 	TiebreakCriteriaCount int64        `db:"tiebreak_criteria_count"`
+	// ScoringMode: marks or positions. Read it through Effective(): it is
+	// empty when the DB predates the column.
+	ScoringMode       core.ScoringMode `db:"scoring_mode"`
 	CreatedAt         time.Time        `db:"created_at"`
 }
 

@@ -113,6 +113,41 @@ func (r *resultRepository) GetStandingsMap(ctx context.Context, db sqlx.ExtConte
 	return m, nil
 }
 
+func (r *resultRepository) GetScoringMode(ctx context.Context, db sqlx.ExtContext, eventID int64) (core.ScoringMode, error) {
+	// Read through to_jsonb so this still works before the scoring_mode
+	// column exists (backend deployed ahead of the DB patch): a missing key
+	// reads as '' and Effective turns that into marks.
+	var mode core.ScoringMode
+	err := sqlx.GetContext(ctx, db, &mode,
+		`SELECT COALESCE(to_jsonb(e) ->> 'scoring_mode', '') FROM events e WHERE e.id = $1`,
+		eventID,
+	)
+	if err != nil {
+		return "", result.ErrInternal
+	}
+	return mode.Effective(), nil
+}
+
+func (r *resultRepository) GetPlacements(ctx context.Context, db sqlx.ExtContext, eventID int64) (map[int64]int64, error) {
+	type row struct {
+		EntryID  int64 `db:"entry_id"`
+		Position int64 `db:"position"`
+	}
+	rows := []row{}
+	err := sqlx.SelectContext(ctx, db, &rows,
+		`SELECT entry_id, position FROM entry_placements WHERE event_id = $1`,
+		eventID,
+	)
+	if err != nil {
+		return nil, result.ErrInternal
+	}
+	m := make(map[int64]int64, len(rows))
+	for _, rw := range rows {
+		m[rw.EntryID] = rw.Position
+	}
+	return m, nil
+}
+
 func (r *resultRepository) HasStandings(ctx context.Context, db sqlx.ExtContext, eventID int64) (bool, error) {
 	var count int64
 	err := sqlx.GetContext(ctx, db, &count,

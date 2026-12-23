@@ -103,6 +103,10 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 	if req.TiebreakCriteriaCount != nil {
 		tiebreakCount = *req.TiebreakCriteriaCount
 	}
+	scoringMode := core.DefaultScoringMode(req.MaxMembers)
+	if req.ScoringMode != nil {
+		scoringMode = *req.ScoringMode
+	}
 	eventToCreate := event.EventDetails{
 		Event: event.Event{
 			Title:                 req.Title,
@@ -114,6 +118,7 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 			Category:              req.Category,
 			AgeGroup:              req.AgeGroup,
 			TiebreakCriteriaCount: tiebreakCount,
+			ScoringMode:           scoringMode,
 		},
 		Judges:    paresejudgeReqs(req.Judges),
 		Criteria:  parseCriteriaReqs(req.Criteria),
@@ -170,6 +175,7 @@ func (h *EventHandler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		Criteria:         parseCriteriaReqs(req.Criteria),
 		Standings:        parseStandingReqs(req.Standings),
 		SetTiebreakCount: req.TiebreakCriteriaCount,
+		SetScoringMode:   req.ScoringMode,
 	}
 
 	eventId, err := util.ParseStrToInt64(eventIdStr)

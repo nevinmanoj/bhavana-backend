@@ -19,6 +19,7 @@ import (
 	appDashboard "github.com/nevinmanoj/bhavana-backend/internal/app/dashboard"
 	appEntry "github.com/nevinmanoj/bhavana-backend/internal/app/entry"
 	appEvent "github.com/nevinmanoj/bhavana-backend/internal/app/event"
+	appPlacement "github.com/nevinmanoj/bhavana-backend/internal/app/placement"
 	appResult "github.com/nevinmanoj/bhavana-backend/internal/app/result"
 	appSchool "github.com/nevinmanoj/bhavana-backend/internal/app/school"
 	appScore "github.com/nevinmanoj/bhavana-backend/internal/app/score"
@@ -31,6 +32,7 @@ import (
 	repoDashboard "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/dashboard"
 	repoEntry "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/entry"
 	repoEvent "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/event"
+	repoPlacement "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/placement"
 	repoResult "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/result"
 	repoSchool "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/school"
 	repoScore "github.com/nevinmanoj/bhavana-backend/internal/db/postgres/score"
@@ -41,6 +43,7 @@ import (
 	domainDashboard "github.com/nevinmanoj/bhavana-backend/internal/domain/dashboard"
 	domainEntry "github.com/nevinmanoj/bhavana-backend/internal/domain/entry"
 	domainEvent "github.com/nevinmanoj/bhavana-backend/internal/domain/event"
+	domainPlacement "github.com/nevinmanoj/bhavana-backend/internal/domain/placement"
 	domainResult "github.com/nevinmanoj/bhavana-backend/internal/domain/result"
 	domainSchool "github.com/nevinmanoj/bhavana-backend/internal/domain/school"
 	domainScore "github.com/nevinmanoj/bhavana-backend/internal/domain/score"
@@ -99,6 +102,7 @@ func Start() error {
 	schoolReadRepo := repoSchool.NewSchoolReadRepository()
 	entryWriteRepo := repoEntry.NewEntryWriteRepository()
 	scoreWriteRepo := repoScore.NewScoreWriteRepository()
+	placementRepo := repoPlacement.NewPlacementRepository()
 	resultWriteRepo := repoResult.NewResultWriteRepository()
 	dashboardReadRepo := repoDashboard.NewDashboardReadRepository()
 	statsReadRepo := repoStats.NewStatsReadRepository()
@@ -111,6 +115,7 @@ func Start() error {
 	schoolService := domainSchool.NewSchoolService(dbConn, accessService, schoolWriteRepo, userWriteRepo, mailer, appURL)
 	entryService := domainEntry.NewEntryService(dbConn, accessService, entryWriteRepo, eventReadRepo, schoolReadRepo)
 	scoreService := domainScore.NewScoreService(dbConn, accessService, scoreWriteRepo)
+	placementService := domainPlacement.NewPlacementService(dbConn, accessService, placementRepo)
 	dashboardService := domainDashboard.NewDashboardService(dbConn, dashboardReadRepo)
 	statsService := domainStats.NewStatsService(dbConn, statsReadRepo, schoolReadRepo)
 
@@ -120,6 +125,7 @@ func Start() error {
 	schoolHandler := appSchool.NewSchoolHandler(schoolService, validator)
 	entryHandler := appEntry.NewEntryHandler(entryService, validator)
 	scoreHandler := appScore.NewSchoolHandler(scoreService, validator)
+	placementHandler := appPlacement.NewPlacementHandler(placementService, validator)
 	resultHandler := appResult.NewResultHandler(resultService, validator)
 	dashboardHandler := appDashboard.NewDashboardHandler(dashboardService)
 	statsHandler := appStats.NewStatsHandler(statsService)
@@ -178,6 +184,12 @@ func Start() error {
 		router.With(middleware.RequirePermission(rbac.PermUpdateEventStatus)).Put("/{eventId}/status", eventHandler.UpdateEventStatus)
 		router.With(middleware.RequirePermission(rbac.PermDeleteEvent)).Delete("/{eventId}", eventHandler.DeleteEvent)
 		router.With(middleware.RequirePermission(rbac.PermViewScore)).Get("/{eventId}/scores", scoreHandler.GetScoresByEventID)
+		// positions sheet of an event scored by positions: a form of scoring,
+		// so it uses the score permissions (the service narrows writes to the
+		// event's own judges and admins)
+		router.With(middleware.RequirePermission(rbac.PermViewScore)).Get("/{eventId}/placements", placementHandler.GetPlacements)
+		router.With(middleware.RequirePermission(rbac.PermUpdateScore)).Put("/{eventId}/placements/{entryId}", placementHandler.SetPlacement)
+		router.With(middleware.RequirePermission(rbac.PermUpdateScore)).Delete("/{eventId}/placements/{entryId}", placementHandler.ClearPlacement)
 		router.With(middleware.RequirePermission(rbac.PermViewResult)).Get("/{eventId}/results", resultHandler.GetEventResults)
 		router.With(middleware.RequirePermission(rbac.PermViewResult)).Get("/{eventId}/results/readiness", resultHandler.GetReadiness)
 	})

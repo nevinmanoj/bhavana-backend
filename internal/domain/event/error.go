@@ -33,4 +33,6 @@ var (
 	ErrChestNumbersNotDrawn        = errors.New("Chest numbers could not be drawn for this event")
 	ErrEventNotDeletable           = errors.New("Events can only be deleted while in DRAFT or PREPARING")
 	ErrInvalidTiebreakCount        = errors.New("Tie-break criteria count cannot be negative")
+	ErrInvalidScoringMode          = errors.New("Scoring mode must be 'marks' or 'positions'")
+	ErrScoringModeLocked           = errors.New("Scoring mode can only be changed while the event is DRAFT or PREPARING")
 )
