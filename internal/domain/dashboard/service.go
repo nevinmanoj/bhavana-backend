@@ -85,7 +85,9 @@ func EventsNeedingSetup(facts []EventFacts) []EventSetup {
 		default:
 			continue
 		}
-		if f.Judges > 0 && f.Criteria > 0 && f.HasStandings {
+		// events scored by positions need no criteria
+		hasCriteria := f.Criteria > 0 || f.ScoringMode.Effective() == core.ScoringModePositions
+		if f.Judges > 0 && hasCriteria && f.HasStandings {
 			continue
 		}
 		setups = append(setups, EventSetup{
@@ -93,7 +95,7 @@ func EventsNeedingSetup(facts []EventFacts) []EventSetup {
 			Title:        f.Title,
 			Status:       f.Status,
 			HasJudges:    f.Judges > 0,
-			HasCriteria:  f.Criteria > 0,
+			HasCriteria:  hasCriteria,
 			HasStandings: f.HasStandings,
 		})
 	}
@@ -113,11 +115,26 @@ func Scoring(facts []EventFacts, judgeScored []JudgeScored) []EventScoring {
 		if f.Status != core.EventStatusOpen && f.Status != core.EventStatusClosed {
 			continue
 		}
+		mode := f.ScoringMode.Effective()
+		if mode == core.ScoringModePositions {
+			scoring = append(scoring, EventScoring{
+				EventID:      f.ID,
+				Title:        f.Title,
+				Status:       f.Status,
+				ScoringMode:  mode,
+				Placed:       f.Placed,
+				Entries:      f.Entries,
+				HasStandings: f.HasStandings,
+				JudgeGaps:    []result.JudgeGap{},
+			})
+			continue
+		}
 		perJudge := f.Entries * f.Criteria
 		row := EventScoring{
 			EventID:      f.ID,
 			Title:        f.Title,
 			Status:       f.Status,
+			ScoringMode:  mode,
 			Entries:      f.Entries,
 			Expected:     perJudge * f.Judges,
 			HasStandings: f.HasStandings,

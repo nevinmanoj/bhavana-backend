@@ -15,6 +15,21 @@ type CreateEventRequest struct {
 	Status              core.EventStatus      `json:"status" validate:"required,event_status"`
 	Category          core.Category           `json:"category" validate:"required,event_category"`
 	AgeGroup          core.AgeGroup           `json:"age_group" validate:"required,age_group"`
+	// How many criteria, in request order, break a tie on total. Create:
+	// nil = 1. Update: nil keeps the stored count; may change until finalized.
+	TiebreakCriteriaCount *int64          `json:"tiebreak_criteria_count" validate:"omitempty,gte=0"`
+	// marks or positions. Create: nil = positions for solo events, marks for
+	// group events. Update: nil keeps the stored mode; may change only in
+	// draft or preparing.
+	ScoringMode       *core.ScoringMode       `json:"scoring_mode" validate:"omitempty,scoring_mode"`
+	// Give consolation prizes. Create: nil = no. Update: nil keeps the stored
+	// value; may change until finalized.
+	ConsolationEnabled *bool                  `json:"consolation_enabled"`
+	// How far behind the lowest place held an entry may be and still get one,
+	// as a percentage (0 to 100) of the event's total marks. Only used when
+	// scored by marks. Create: nil = 5. Update: nil keeps the stored value;
+	// may change until finalized.
+	ConsolationGapPercent *float64            `json:"consolation_gap_percent"`
 	Judges            []EventJudgeRequest     `json:"judges"`
 	Criteria          []EventCriteriaRequest  `json:"criteria"`
 	Standings         []EventStandingRequest  `json:"standings" validate:"required,min=1,dive"`
@@ -26,6 +41,10 @@ type UpdateEventRequest struct {
 type UpdatEventStatusRequest struct {
 	ID     int64            `json:"id" validate:"required"`
 	Status core.EventStatus `json:"status" validate:"required,event_status"`
+	// Finalizing only: who gets the last consolation prizes when entries tie
+	// for them (see consolation.tied in the finalize readiness). [] = none of
+	// them; leave it out when no entries tie.
+	ConsolationEntryIDs []int64 `json:"consolation_entry_ids"`
 }
 
 type EventJudgeRequest struct {
@@ -53,6 +72,10 @@ type EventResponse struct {
 	Status              core.EventStatus `json:"status"`
 	Category            core.Category    `json:"category"`
 	AgeGroup            core.AgeGroup    `json:"age_group"`
+	TiebreakCriteriaCount int64          `json:"tiebreak_criteria_count"`
+	ScoringMode         core.ScoringMode `json:"scoring_mode"`
+	ConsolationEnabled  bool             `json:"consolation_enabled"`
+	ConsolationGapPercent float64        `json:"consolation_gap_percent"`
 	CreatedAt           string           `json:"created_at"`
 }
 type EventDetailsResponse struct {
@@ -67,9 +90,10 @@ type EventJudgeResponse struct {
 	Deleted bool   `json:"deleted"`
 }
 type EventCriteriaResponse struct {
-	ID       int64   `json:"id"`
-	Title    string  `json:"title"`
-	MaxScore float64 `json:"max_score"`
+	ID        int64   `json:"id"`
+	Title     string  `json:"title"`
+	MaxScore  float64 `json:"max_score"`
+	SortOrder int64   `json:"sort_order"`
 }
 type EventStandingResponse struct {
 	ID       int64   `json:"id"`
@@ -89,9 +113,10 @@ func ToEventDetailsResponse(details *event.EventDetails) EventDetailsResponse {
 	criteria := make([]EventCriteriaResponse, len(details.Criteria))
 	for i, c := range details.Criteria {
 		criteria[i] = EventCriteriaResponse{
-			ID:       c.ID,
-			Title:    c.Title,
-			MaxScore: c.MaxScore,
+			ID:        c.ID,
+			Title:     c.Title,
+			MaxScore:  c.MaxScore,
+			SortOrder: c.SortOrder,
 		}
 	}
 	standings := make([]EventStandingResponse, len(details.Standings))
@@ -121,6 +146,10 @@ func ToEventResponse(e *event.Event) EventResponse {
 		Status:              e.Status,
 		Category:            e.Category,
 		AgeGroup:            e.AgeGroup,
+		TiebreakCriteriaCount: e.TiebreakCriteriaCount,
+		ScoringMode:         e.ScoringMode.Effective(),
+		ConsolationEnabled:  e.ConsolationEnabled,
+		ConsolationGapPercent: e.ConsolationGapPercent,
 		CreatedAt:           e.CreatedAt.Format("2006-01-02 15:04:05"),
 	}
 }

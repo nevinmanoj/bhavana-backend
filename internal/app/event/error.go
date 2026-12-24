@@ -3,6 +3,7 @@ package event
 import (
 	. "github.com/nevinmanoj/bhavana-backend/api"
 	"github.com/nevinmanoj/bhavana-backend/internal/domain/event"
+	"github.com/nevinmanoj/bhavana-backend/internal/domain/result"
 )
 
 func GetEventDomainErrorResponse(err error) ErrorResponse {
@@ -112,6 +113,37 @@ func GetEventDomainErrorResponse(err error) ErrorResponse {
 		return ErrorResponse{
 			StatusCode: 403,
 			Message:    event.ErrFinalizeAdminOnly.Error(),
+		}
+	case event.ErrInvalidTiebreakCount:
+		return ErrorResponse{
+			StatusCode: 400,
+			Message:    event.ErrInvalidTiebreakCount.Error(),
+		}
+	case event.ErrInvalidScoringMode:
+		return ErrorResponse{
+			StatusCode: 400,
+			Message:    event.ErrInvalidScoringMode.Error(),
+		}
+	case event.ErrScoringModeLocked:
+		return ErrorResponse{
+			StatusCode: 409,
+			Message:    event.ErrScoringModeLocked.Error(),
+		}
+	case event.ErrInvalidConsolationGap:
+		return ErrorResponse{
+			StatusCode: 400,
+			Message:    event.ErrInvalidConsolationGap.Error(),
+		}
+	case event.ErrConsolationInUse:
+		return ErrorResponse{
+			StatusCode: 409,
+			Message:    event.ErrConsolationInUse.Error(),
+		}
+	//finalizing computes the results, so it can also fail with these
+	case result.ErrConsolationPickNeeded, result.ErrConsolationPickInvalid:
+		return ErrorResponse{
+			StatusCode: 409,
+			Message:    err.Error(),
 		}
 	case event.ErrCriteriaRequired:
 		return ErrorResponse{

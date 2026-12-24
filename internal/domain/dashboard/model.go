@@ -49,6 +49,10 @@ type EventFacts struct {
 	Criteria     int64            `db:"criteria"`
 	Entries      int64            `db:"entries"`
 	HasStandings bool             `db:"has_standings"`
+	// ScoringMode: read it through Effective().
+	ScoringMode core.ScoringMode `db:"scoring_mode"`
+	// Placed: entries given a position (events scored by positions).
+	Placed int64 `db:"placed"`
 }
 
 // JudgeScored is how many score rows one assigned judge has entered for one
@@ -74,10 +78,16 @@ type EventSetup struct {
 // EventScoring is the judging progress of an open or closed event. Expected is
 // entries x criteria x assigned judges; Entered counts only scores from
 // currently assigned judges, so it never exceeds Expected.
+//
+// An event scored by positions has one shared sheet and no per-judge work:
+// Expected, Entered and JudgeGaps stay empty and Placed counts the entries
+// given a position.
 type EventScoring struct {
 	EventID      int64             `json:"event_id"`
 	Title        string            `json:"title"`
 	Status       core.EventStatus  `json:"status"`
+	ScoringMode  core.ScoringMode  `json:"scoring_mode"`
+	Placed       int64             `json:"placed"`
 	Entries      int64             `json:"entries"`
 	Expected     int64             `json:"expected"`
 	Entered      int64             `json:"entered"`

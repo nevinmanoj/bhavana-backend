@@ -15,7 +15,7 @@ import (
 // (consumer side) so this package never imports domain/result and there is no
 // import cycle; app.go wires the concrete implementation in.
 type ResultGenerator interface {
-	GenerateForEvent(ctx context.Context, tx *sqlx.Tx, eventID int64) error
+	GenerateForEvent(ctx context.Context, tx *sqlx.Tx, eventID int64, consolationPicks []int64) error
 }
 
 type EventService interface {
@@ -23,7 +23,9 @@ type EventService interface {
 	GetAllEvents(ctx context.Context, filter EventFilter) ([]Event, error)
 	CreateEvent(ctx context.Context, event *EventDetails) error
 	UpdateEvent(ctx context.Context, event *EventDetails) error
-	UpdateEventStatus(ctx context.Context, eventID int64, status core.EventStatus) error
+	// UpdateEventStatus: consolationPicks only matter when finalizing, and are
+	// the entries chosen when some tie for the last consolation prizes.
+	UpdateEventStatus(ctx context.Context, eventID int64, status core.EventStatus, consolationPicks []int64) error
 	DeleteEvent(ctx context.Context, eventID int64) error
 }
 
@@ -79,6 +81,15 @@ func (s *eventService) GetAllEvents(ctx context.Context, filter EventFilter) ([]
 	return events, nil
 }
 func (s *eventService) CreateEvent(ctx context.Context, event *EventDetails) error {
+	if event.Event.ScoringMode == "" {
+		event.Event.ScoringMode = core.DefaultScoringMode(event.Event.MaxMembers)
+	}
+	if !event.Event.ScoringMode.IsValid() {
+		return ErrInvalidScoringMode
+	}
+	if !validConsolationGap(event.Event.ConsolationGapPercent) {
+		return ErrInvalidConsolationGap
+	}
 	if len(event.Standings) == 0 {
 		return ErrStandingsRequired
 	}
@@ -113,6 +124,15 @@ func (s *eventService) CreateEvent(ctx context.Context, event *EventDetails) err
 	return tx.Commit()
 }
 func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) error {
+	if event.SetTiebreakCount != nil && *event.SetTiebreakCount < 0 {
+		return ErrInvalidTiebreakCount
+	}
+	if event.SetScoringMode != nil && !event.SetScoringMode.IsValid() {
+		return ErrInvalidScoringMode
+	}
+	if event.SetConsolationGap != nil && !validConsolationGap(*event.SetConsolationGap) {
+		return ErrInvalidConsolationGap
+	}
 	if len(event.Standings) == 0 {
 		return ErrStandingsRequired
 	}
@@ -153,11 +173,52 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 	}
 	defer tx.Rollback()
 	event.Event.CreatedAt = existingEvent.CreatedAt
+	//the tie-break count is not a core field: it may change until finalized
+	event.Event.TiebreakCriteriaCount = existingEvent.TiebreakCriteriaCount
+	event.Event.ScoringMode = existingEvent.ScoringMode.Effective()
+	event.Event.ConsolationEnabled = existingEvent.ConsolationEnabled
+	event.Event.ConsolationGapPercent = existingEvent.ConsolationGapPercent
 
 	//update the core fields
 	err = s.repo.UpdateEvent(ctx, tx, &event.Event)
 	if err != nil {
 		return err
+	}
+
+	//tie-break count: nil keeps the stored one
+	if event.SetTiebreakCount != nil && *event.SetTiebreakCount != existingEvent.TiebreakCriteriaCount {
+		if err := s.repo.UpdateEventTiebreakCount(ctx, tx, event.Event.ID, *event.SetTiebreakCount); err != nil {
+			return err
+		}
+		event.Event.TiebreakCriteriaCount = *event.SetTiebreakCount
+	}
+
+	//scoring mode: nil keeps the stored one. It decides what judges enter,
+	//so it is fixed once judging can start (P0219 in the DB)
+	if event.SetScoringMode != nil && *event.SetScoringMode != event.Event.ScoringMode {
+		if !canEditEventSetup(existingEvent.Status) {
+			return ErrScoringModeLocked
+		}
+		if err := s.repo.UpdateEventScoringMode(ctx, tx, event.Event.ID, *event.SetScoringMode); err != nil {
+			return err
+		}
+		event.Event.ScoringMode = *event.SetScoringMode
+	}
+
+	//consolation prizes: nil keeps the stored value. Like the tie-break count
+	//it may change until finalized; the DB refuses turning it off while
+	//entries hold one (P0220)
+	if event.SetConsolation != nil && *event.SetConsolation != existingEvent.ConsolationEnabled {
+		if err := s.repo.UpdateEventConsolation(ctx, tx, event.Event.ID, *event.SetConsolation); err != nil {
+			return err
+		}
+		event.Event.ConsolationEnabled = *event.SetConsolation
+	}
+	if event.SetConsolationGap != nil && *event.SetConsolationGap != existingEvent.ConsolationGapPercent {
+		if err := s.repo.UpdateEventConsolationGap(ctx, tx, event.Event.ID, *event.SetConsolationGap); err != nil {
+			return err
+		}
+		event.Event.ConsolationGapPercent = *event.SetConsolationGap
 	}
 
 	//sync judges
@@ -174,6 +235,10 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 	}
 
 	return tx.Commit()
+}
+
+func validConsolationGap(percent float64) bool {
+	return percent >= 0 && percent <= 100
 }
 
 // checkStatusUnchanged rejects an edit whose status differs from the stored
@@ -197,13 +262,21 @@ func canEditEventSetup(status core.EventStatus) bool {
 	return status == core.EventStatusDraft || status == core.EventStatusPreparing
 }
 
+// canAddJudge mirrors check_event_judge_modification in the DB and the
+// frontend's constants/eventStatuses.ts helper of the same name: judges can be
+// added during setup and while judging is open or closed, but not while
+// registration is running or once the event is finalized.
+func canAddJudge(status core.EventStatus) bool {
+	return canEditEventSetup(status) || status == core.EventStatusOpen || status == core.EventStatusClosed
+}
+
 // canFinalize: finalizing is permanent and locks the results, so it stays with
 // admins. Coordinators can move an event through every other status.
 func canFinalize(role rbac.UserRole) bool {
 	return role == rbac.UserRoleAdmin
 }
 
-func (s *eventService) UpdateEventStatus(ctx context.Context, eventID int64, status core.EventStatus) error {
+func (s *eventService) UpdateEventStatus(ctx context.Context, eventID int64, status core.EventStatus, consolationPicks []int64) error {
 	existingEvent, err := s.repo.GetEventByID(ctx, s.db, eventID)
 	if err != nil {
 		return fmt.Errorf("error fetching event: %w", err)
@@ -238,7 +311,9 @@ func (s *eventService) UpdateEventStatus(ctx context.Context, eventID int64, sta
 	//every transition into 'open' (including re-opening from closed) is cheap
 	//and mirrors the standings check just above rather than trusting the count
 	//stayed the same.
-	if status == core.EventStatusOpen {
+	//events scored by positions have nothing to score against: judges pick
+	//from the standings, which finalize already requires
+	if status == core.EventStatusOpen && existingEvent.ScoringMode.Effective() == core.ScoringModeMarks {
 		criteria, err := s.repo.GetEventCriteria(ctx, s.db, eventID)
 		if err != nil {
 			return err
@@ -270,7 +345,7 @@ func (s *eventService) UpdateEventStatus(ctx context.Context, eventID int64, sta
 
 	//compute and persist results once the event reads as finalized in this tx
 	if status == core.EventStatusFinalized {
-		if err := s.resultGenerator.GenerateForEvent(ctx, tx, eventID); err != nil {
+		if err := s.resultGenerator.GenerateForEvent(ctx, tx, eventID, consolationPicks); err != nil {
 			return err
 		}
 	}
@@ -331,7 +406,7 @@ func (s *eventService) syncEventJudges(ctx context.Context, tx *sqlx.Tx, event *
 	// insert new judges
 	for _, j := range requested {
 		if !existingMap[j.UserID] {
-			if event.Event.Status == core.EventStatusFinalized {
+			if !canAddJudge(event.Event.Status) {
 				return ErrInvalidJudgeAssignment
 			}
 			// Check if the user exists as a judge
@@ -342,11 +417,13 @@ func (s *eventService) syncEventJudges(ctx context.Context, tx *sqlx.Tx, event *
 			if !exists {
 				return ErrInvalidJudge
 			}
+			// the repository maps a refusal from check_event_judge_modification
+			// to a domain error; pass it on rather than hiding it as internal
 			if err := s.repo.CreateEventJudge(ctx, tx, &EventJudge{
 				EventID: eventID,
 				UserID:  j.UserID,
 			}); err != nil {
-				return ErrInternal
+				return err
 			}
 		}
 	}
@@ -393,20 +470,32 @@ func (s *eventService) syncEventCriterias(ctx context.Context, tx *sqlx.Tx, even
 			criteriaUpdated = true
 		}
 	}
-	// add new criterias
-	for _, c := range requested {
-		_, exists := existingMap[c.ID]
+	// add new criterias, and rank every criterion by its place in the
+	// request: the request order is the rank (display and tie-break order).
+	// Reordering alone is allowed until finalized
+	// (check_event_criteria_modification); adding stays setup-only.
+	for i, c := range requested {
+		order := int64(i + 1)
+		stored, exists := existingMap[c.ID]
 		if !exists {
 			if !canEditEventSetup(event.Event.Status) {
 				return ErrInvalidCriteriaAddition
 			}
 			// insert new criteria
 			if err := s.repo.CreateEventCriteria(ctx, tx, &EventCriteria{
-				EventID:  eventID,
-				Title:    c.Title,
-				MaxScore: c.MaxScore,
+				EventID:   eventID,
+				Title:     c.Title,
+				MaxScore:  c.MaxScore,
+				SortOrder: order,
 			}); err != nil {
 				return ErrInternal
+			}
+			criteriaUpdated = true
+			continue
+		}
+		if stored.SortOrder != order {
+			if err := s.repo.UpdateEventCriteriaOrder(ctx, tx, c.ID, order); err != nil {
+				return err
 			}
 			criteriaUpdated = true
 		}

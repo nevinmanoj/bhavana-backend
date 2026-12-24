@@ -26,10 +26,11 @@ func NewResultReadRepository() result.ResultReadRepository {
 func (r *resultRepository) GetEntryTotals(ctx context.Context, db sqlx.ExtContext, eventID int64) ([]result.EntryTotal, error) {
 	totals := []result.EntryTotal{}
 	query := `
-		SELECT t.id AS entry_id, t.school_id, t.chest_number,
+		SELECT t.id AS entry_id, t.school_id, sc.name AS school_name, t.chest_number,
 		       COALESCE(SUM(ca.avg_score), 0) AS total_score,
 		       COUNT(ca.entry_id) > 0         AS has_scores
 		FROM entries t
+		JOIN schools sc ON sc.id = t.school_id
 		LEFT JOIN (
 		    SELECT s.entry_id, s.criteria_id, AVG(s.score) AS avg_score
 		    FROM scores s
@@ -38,7 +39,7 @@ func (r *resultRepository) GetEntryTotals(ctx context.Context, db sqlx.ExtContex
 		    GROUP BY s.entry_id, s.criteria_id
 		) ca ON ca.entry_id = t.id
 		WHERE t.event_id = $1
-		GROUP BY t.id, t.school_id, t.chest_number
+		GROUP BY t.id, t.school_id, sc.name, t.chest_number
 		ORDER BY has_scores DESC, total_score DESC, t.chest_number ASC
 	`
 	err := sqlx.SelectContext(ctx, db, &totals, query, eventID)
@@ -46,6 +47,51 @@ func (r *resultRepository) GetEntryTotals(ctx context.Context, db sqlx.ExtContex
 		return nil, result.ErrInternal
 	}
 	return totals, nil
+}
+
+func (r *resultRepository) GetTiebreakConfig(ctx context.Context, db sqlx.ExtContext, eventID int64) (result.TiebreakConfig, error) {
+	cfg := result.TiebreakConfig{Averages: map[int64]map[int64]float64{}}
+
+	// The first N criteria by rank, N = the event's tie-break count. LIMIT
+	// clamps N to the number of criteria; N = 0 returns none (off).
+	err := sqlx.SelectContext(ctx, db, &cfg.Criteria, `
+		SELECT ec.id, ec.title
+		FROM event_criteria ec
+		WHERE ec.event_id = $1
+		ORDER BY ec.sort_order, ec.id
+		LIMIT (SELECT tiebreak_criteria_count FROM events WHERE id = $1)
+	`, eventID)
+	if err != nil {
+		return cfg, result.ErrInternal
+	}
+	if len(cfg.Criteria) == 0 {
+		return cfg, nil
+	}
+
+	// Same per-criterion average across judges that GetEntryTotals sums.
+	type row struct {
+		EntryID    int64   `db:"entry_id"`
+		CriteriaID int64   `db:"criteria_id"`
+		AvgScore   float64 `db:"avg_score"`
+	}
+	rows := []row{}
+	err = sqlx.SelectContext(ctx, db, &rows, `
+		SELECT s.entry_id, s.criteria_id, AVG(s.score) AS avg_score
+		FROM scores s
+		JOIN event_criteria ec ON ec.id = s.criteria_id
+		WHERE ec.event_id = $1
+		GROUP BY s.entry_id, s.criteria_id
+	`, eventID)
+	if err != nil {
+		return cfg, result.ErrInternal
+	}
+	for _, rw := range rows {
+		if cfg.Averages[rw.EntryID] == nil {
+			cfg.Averages[rw.EntryID] = map[int64]float64{}
+		}
+		cfg.Averages[rw.EntryID][rw.CriteriaID] = rw.AvgScore
+	}
+	return cfg, nil
 }
 
 func (r *resultRepository) GetStandingsMap(ctx context.Context, db sqlx.ExtContext, eventID int64) (map[int64]float64, error) {
@@ -68,6 +114,62 @@ func (r *resultRepository) GetStandingsMap(ctx context.Context, db sqlx.ExtConte
 	return m, nil
 }
 
+func (r *resultRepository) GetScoringMode(ctx context.Context, db sqlx.ExtContext, eventID int64) (core.ScoringMode, error) {
+	// Read through to_jsonb so this still works before the scoring_mode
+	// column exists (backend deployed ahead of the DB patch): a missing key
+	// reads as '' and Effective turns that into marks.
+	var mode core.ScoringMode
+	err := sqlx.GetContext(ctx, db, &mode,
+		`SELECT COALESCE(to_jsonb(e) ->> 'scoring_mode', '') FROM events e WHERE e.id = $1`,
+		eventID,
+	)
+	if err != nil {
+		return "", result.ErrInternal
+	}
+	return mode.Effective(), nil
+}
+
+func (r *resultRepository) GetConsolationConfig(ctx context.Context, db sqlx.ExtContext, eventID int64) (result.ConsolationConfig, error) {
+	// Through to_jsonb for the same reason as GetScoringMode: before the
+	// columns exist they read as off and the default gap.
+	var config result.ConsolationConfig
+	err := sqlx.GetContext(ctx, db, &config, `
+		SELECT COALESCE((to_jsonb(e) ->> 'consolation_enabled')::boolean, FALSE)   AS enabled,
+		       COALESCE((to_jsonb(e) ->> 'consolation_gap_percent')::float8, $2)  AS gap_percent,
+		       COALESCE((SELECT SUM(ec.max_score) FROM event_criteria ec WHERE ec.event_id = e.id), 0)::float8 AS total_marks
+		FROM events e
+		WHERE e.id = $1
+	`, eventID, core.DefaultConsolationGapPercent)
+	if err != nil {
+		return config, result.ErrInternal
+	}
+	return config, nil
+}
+
+func (r *resultRepository) GetPlacements(ctx context.Context, db sqlx.ExtContext, eventID int64) (result.Placements, error) {
+	sheet := result.Placements{Positions: map[int64]int64{}, Consolations: map[int64]bool{}}
+	type row struct {
+		EntryID  int64  `db:"entry_id"`
+		Position *int64 `db:"position"` // NULL = consolation prize
+	}
+	rows := []row{}
+	err := sqlx.SelectContext(ctx, db, &rows,
+		`SELECT entry_id, position FROM entry_placements WHERE event_id = $1`,
+		eventID,
+	)
+	if err != nil {
+		return sheet, result.ErrInternal
+	}
+	for _, rw := range rows {
+		if rw.Position == nil {
+			sheet.Consolations[rw.EntryID] = true
+		} else {
+			sheet.Positions[rw.EntryID] = *rw.Position
+		}
+	}
+	return sheet, nil
+}
+
 func (r *resultRepository) HasStandings(ctx context.Context, db sqlx.ExtContext, eventID int64) (bool, error) {
 	var count int64
 	err := sqlx.GetContext(ctx, db, &count,
@@ -82,8 +184,8 @@ func (r *resultRepository) HasStandings(ctx context.Context, db sqlx.ExtContext,
 
 func (r *resultRepository) CreateResults(ctx context.Context, db sqlx.ExtContext, results []result.Result) error {
 	query := `
-		INSERT INTO results (event_id, entry_id, school_id, position, points, total_score)
-		VALUES (:event_id, :entry_id, :school_id, :position, :points, :total_score)
+		INSERT INTO results (event_id, entry_id, school_id, position, points, total_score, tiebreak_criterion, is_consolation)
+		VALUES (:event_id, :entry_id, :school_id, :position, :points, :total_score, :tiebreak_criterion, :is_consolation)
 	`
 	_, err := sqlx.NamedExecContext(ctx, db, query, results)
 	if err != nil {
@@ -96,12 +198,12 @@ func (r *resultRepository) GetResultsByEventID(ctx context.Context, db sqlx.ExtC
 	results := []result.EventResult{}
 	query := `
 		SELECT r.entry_id, t.chest_number, r.school_id, sc.name AS school_name,
-		       r.total_score, r.position, r.points
+		       r.total_score, r.position, r.points, r.tiebreak_criterion, r.is_consolation
 		FROM results r
 		JOIN entries t   ON t.id = r.entry_id
 		JOIN schools sc  ON sc.id = r.school_id
 		WHERE r.event_id = $1
-		ORDER BY r.position ASC NULLS LAST, t.chest_number ASC
+		ORDER BY r.position ASC NULLS LAST, r.is_consolation DESC, t.chest_number ASC
 	`
 	err := sqlx.SelectContext(ctx, db, &results, query, eventID)
 	if err != nil {

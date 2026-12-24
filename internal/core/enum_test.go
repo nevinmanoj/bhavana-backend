@@ -82,3 +82,21 @@ func TestCommonIsEventOnly(t *testing.T) {
 		t.Error("IsValidForEvent accepted an unknown category")
 	}
 }
+
+func TestScoringMode(t *testing.T) {
+	if DefaultScoringMode(1) != ScoringModePositions {
+		t.Error("solo events should default to positions")
+	}
+	if DefaultScoringMode(4) != ScoringModeMarks {
+		t.Error("group events should default to marks")
+	}
+	if ScoringMode("").Effective() != ScoringModeMarks {
+		t.Error("an unset mode should read as marks")
+	}
+	if ScoringModePositions.Effective() != ScoringModePositions {
+		t.Error("positions should stay positions")
+	}
+	if ScoringMode("").IsValid() || ScoringMode("ranks").IsValid() {
+		t.Error("only marks and positions are valid")
+	}
+}

@@ -132,6 +132,44 @@ func (a AgeGroup) IsValid() bool {
 	return false
 }
 
+// ScoringMode enum for events.scoring_mode: how an event's results are
+// worked out.
+//
+//	marks:     judges score every entry on every criterion; ranked by total
+//	positions: judges enter the final positions directly (entry_placements)
+type ScoringMode string
+
+const (
+	ScoringModeMarks     ScoringMode = "marks"
+	ScoringModePositions ScoringMode = "positions"
+)
+
+func (m ScoringMode) IsValid() bool {
+	switch m {
+	case ScoringModeMarks, ScoringModePositions:
+		return true
+	}
+	return false
+}
+
+// Effective reads an unset mode as marks: rows read before the scoring_mode
+// column existed (backend deployed ahead of the DB patch) come back empty.
+func (m ScoringMode) Effective() ScoringMode {
+	if m == ScoringModePositions {
+		return ScoringModePositions
+	}
+	return ScoringModeMarks
+}
+
+// DefaultScoringMode is the mode a new event gets when none is given: solo
+// events are judged by positions, group events by marks.
+func DefaultScoringMode(maxMembers int64) ScoringMode {
+	if maxMembers <= 1 {
+		return ScoringModePositions
+	}
+	return ScoringModeMarks
+}
+
 // SchoolStatus enum for schools.status
 //
 //	in_review <-> accepted

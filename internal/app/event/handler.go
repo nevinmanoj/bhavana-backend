@@ -99,16 +99,32 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tiebreakCount := int64(1)
+	if req.TiebreakCriteriaCount != nil {
+		tiebreakCount = *req.TiebreakCriteriaCount
+	}
+	scoringMode := core.DefaultScoringMode(req.MaxMembers)
+	if req.ScoringMode != nil {
+		scoringMode = *req.ScoringMode
+	}
+	consolationGap := core.DefaultConsolationGapPercent
+	if req.ConsolationGapPercent != nil {
+		consolationGap = *req.ConsolationGapPercent
+	}
 	eventToCreate := event.EventDetails{
 		Event: event.Event{
-			Title:               req.Title,
-			Description:         req.Description,
-			MinMembers:          req.MinMembers,
-			MaxMembers:          req.MaxMembers,
-			MaxEntriesPerSchool: req.MaxEntriesPerSchool,
-			Status:              req.Status,
-			Category:            req.Category,
-			AgeGroup:            req.AgeGroup,
+			Title:                 req.Title,
+			Description:           req.Description,
+			MinMembers:            req.MinMembers,
+			MaxMembers:            req.MaxMembers,
+			MaxEntriesPerSchool:   req.MaxEntriesPerSchool,
+			Status:                req.Status,
+			Category:              req.Category,
+			AgeGroup:              req.AgeGroup,
+			TiebreakCriteriaCount: tiebreakCount,
+			ScoringMode:           scoringMode,
+			ConsolationEnabled:    req.ConsolationEnabled != nil && *req.ConsolationEnabled,
+			ConsolationGapPercent: consolationGap,
 		},
 		Judges:    paresejudgeReqs(req.Judges),
 		Criteria:  parseCriteriaReqs(req.Criteria),
@@ -161,9 +177,13 @@ func (h *EventHandler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 			Category:            req.Category,
 			AgeGroup:            req.AgeGroup,
 		},
-		Judges:    paresejudgeReqs(req.Judges),
-		Criteria:  parseCriteriaReqs(req.Criteria),
-		Standings: parseStandingReqs(req.Standings),
+		Judges:           paresejudgeReqs(req.Judges),
+		Criteria:         parseCriteriaReqs(req.Criteria),
+		Standings:        parseStandingReqs(req.Standings),
+		SetTiebreakCount: req.TiebreakCriteriaCount,
+		SetScoringMode:   req.ScoringMode,
+		SetConsolation:   req.ConsolationEnabled,
+		SetConsolationGap: req.ConsolationGapPercent,
 	}
 
 	eventId, err := util.ParseStrToInt64(eventIdStr)
@@ -231,7 +251,7 @@ func (h *EventHandler) UpdateEventStatus(w http.ResponseWriter, r *http.Request)
 		})
 		return
 	}
-	err = h.service.UpdateEventStatus(ctx, *eventId, req.Status)
+	err = h.service.UpdateEventStatus(ctx, *eventId, req.Status, req.ConsolationEntryIDs)
 	if err != nil {
 		json.NewEncoder(w).Encode(GetEventDomainErrorResponse(err))
 		return

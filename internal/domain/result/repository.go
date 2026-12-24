@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/nevinmanoj/bhavana-backend/internal/core"
 )
 
 type ResultWriteRepository interface {
@@ -20,6 +21,18 @@ type ResultReadRepository interface {
 	GetEntryTotals(ctx context.Context, db sqlx.ExtContext, eventID int64) ([]EntryTotal, error)
 	// GetStandingsMap returns the event's position -> points mapping.
 	GetStandingsMap(ctx context.Context, db sqlx.ExtContext, eventID int64) (map[int64]float64, error)
+	// GetTiebreakConfig returns the event's tie-break criteria (the first
+	// tiebreak_criteria_count criteria by sort_order) and every entry's average
+	// score on each of them.
+	GetTiebreakConfig(ctx context.Context, db sqlx.ExtContext, eventID int64) (TiebreakConfig, error)
+	// GetScoringMode returns the event's scoring mode, already read through
+	// Effective (marks when unset).
+	GetScoringMode(ctx context.Context, db sqlx.ExtContext, eventID int64) (core.ScoringMode, error)
+	// GetConsolationConfig returns the event's consolation prize settings.
+	GetConsolationConfig(ctx context.Context, db sqlx.ExtContext, eventID int64) (ConsolationConfig, error)
+	// GetPlacements returns the sheet the judges filled in an event scored by
+	// positions.
+	GetPlacements(ctx context.Context, db sqlx.ExtContext, eventID int64) (Placements, error)
 	// HasStandings reports whether the event has at least one standing defined.
 	HasStandings(ctx context.Context, db sqlx.ExtContext, eventID int64) (bool, error)
 

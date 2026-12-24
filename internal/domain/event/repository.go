@@ -20,6 +20,11 @@ type EventWriteRepository interface {
 
 	CreateEventCriteria(ctx context.Context, db sqlx.ExtContext, criteria *EventCriteria) error
 	DeleteEventCriteria(ctx context.Context, db sqlx.ExtContext, criteriaID int64) error
+	UpdateEventCriteriaOrder(ctx context.Context, db sqlx.ExtContext, criteriaID int64, sortOrder int64) error
+	UpdateEventTiebreakCount(ctx context.Context, db sqlx.ExtContext, eventID int64, count int64) error
+	UpdateEventScoringMode(ctx context.Context, db sqlx.ExtContext, eventID int64, mode core.ScoringMode) error
+	UpdateEventConsolation(ctx context.Context, db sqlx.ExtContext, eventID int64, enabled bool) error
+	UpdateEventConsolationGap(ctx context.Context, db sqlx.ExtContext, eventID int64, percent float64) error
 
 	CreateEventJudge(ctx context.Context, db sqlx.ExtContext, judge *EventJudge) error
 	DeleteEventJudge(ctx context.Context, db sqlx.ExtContext, eventID int64, userID int64) error
