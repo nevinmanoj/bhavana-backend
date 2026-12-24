@@ -17,6 +17,9 @@ type EventDetails struct {
 	// SetScoringMode: on update, the new scoring mode; nil keeps the stored
 	// one. Create reads Event.ScoringMode instead.
 	SetScoringMode *core.ScoringMode
+	// SetConsolation: on update, whether the event gives consolation prizes;
+	// nil keeps the stored value. Create reads Event.ConsolationEnabled instead.
+	SetConsolation *bool
 }
 
 type Event struct {
@@ -35,6 +38,9 @@ type Event struct {
 	// ScoringMode: marks or positions. Read it through Effective(): it is
 	// empty when the DB predates the column.
 	ScoringMode       core.ScoringMode `db:"scoring_mode"`
+	// ConsolationEnabled: consolation prizes bring the winners up to
+	// core.PrizeLimit. May change until the event is finalized.
+	ConsolationEnabled bool            `db:"consolation_enabled"`
 	CreatedAt         time.Time        `db:"created_at"`
 }
 

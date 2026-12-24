@@ -51,6 +51,8 @@ func (f *fakeRepo) DeletePlacement(_ context.Context, _ sqlx.ExtContext, eventID
 	return nil
 }
 
+func at(position int64) *int64 { return &position }
+
 func callerCtx(userID int64, role rbac.UserRole) context.Context {
 	ctx := context.WithValue(context.Background(), middleware.ContextUserID, userID)
 	return context.WithValue(ctx, middleware.ContextUserRole, role)
@@ -60,14 +62,14 @@ func callerCtx(userID int64, role rbac.UserRole) context.Context {
 // writes go through.
 func writable() (*fakeAccess, *fakeRepo) {
 	return &fakeAccess{active: true, canJudge: true},
-		&fakeRepo{status: core.EventStatusOpen, mode: core.ScoringModePositions, sheet: []Placement{{EntryID: 3, Position: 1}}}
+		&fakeRepo{status: core.EventStatusOpen, mode: core.ScoringModePositions, sheet: []Placement{{EntryID: 3, Position: at(1)}}}
 }
 
 func TestSetPlacement_SavesForTheCallerAndReturnsTheSheet(t *testing.T) {
 	acc, repo := writable()
 	s := NewPlacementService(nil, acc, repo)
 
-	sheet, err := s.SetPlacement(callerCtx(12, rbac.UserRoleJudge), 7, 3, 2)
+	sheet, err := s.SetPlacement(callerCtx(12, rbac.UserRoleJudge), 7, 3, at(2))
 	if err != nil {
 		t.Fatalf("SetPlacement: %v", err)
 	}
@@ -75,7 +77,7 @@ func TestSetPlacement_SavesForTheCallerAndReturnsTheSheet(t *testing.T) {
 		t.Fatalf("expected one upsert, got %d", len(repo.upserts))
 	}
 	got := repo.upserts[0]
-	if got.EventID != 7 || got.EntryID != 3 || got.Position != 2 {
+	if got.EventID != 7 || got.EntryID != 3 || got.Position == nil || *got.Position != 2 {
 		t.Errorf("upserted %+v, want event 7, entry 3, position 2", got)
 	}
 	if got.RecordedBy == nil || *got.RecordedBy != 12 {
@@ -86,6 +88,19 @@ func TestSetPlacement_SavesForTheCallerAndReturnsTheSheet(t *testing.T) {
 	}
 	if len(acc.judged) != 1 || acc.judged[0] != 7 {
 		t.Errorf("CanJudgeEvent asked about %v, want [7]", acc.judged)
+	}
+}
+
+// No position means a consolation prize; the DB decides whether one is left.
+func TestSetPlacement_Consolation(t *testing.T) {
+	acc, repo := writable()
+	s := NewPlacementService(nil, acc, repo)
+
+	if _, err := s.SetPlacement(callerCtx(12, rbac.UserRoleJudge), 7, 3, nil); err != nil {
+		t.Fatalf("SetPlacement: %v", err)
+	}
+	if len(repo.upserts) != 1 || repo.upserts[0].Position != nil || repo.upserts[0].EntryID != 3 {
+		t.Errorf("upserts = %+v, want entry 3 with no position", repo.upserts)
 	}
 }
 
@@ -123,7 +138,7 @@ func TestWritesRefused(t *testing.T) {
 			s := NewPlacementService(nil, acc, repo)
 			ctx := callerCtx(12, rbac.UserRoleJudge)
 
-			if _, err := s.SetPlacement(ctx, 7, 3, 1); !errors.Is(err, tt.want) {
+			if _, err := s.SetPlacement(ctx, 7, 3, at(1)); !errors.Is(err, tt.want) {
 				t.Errorf("SetPlacement: got %v, want %v", err, tt.want)
 			}
 			if _, err := s.ClearPlacement(ctx, 7, 3); !errors.Is(err, tt.want) {

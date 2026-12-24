@@ -14,7 +14,11 @@ type ResultService interface {
 	// gave), maps each position onto the event's standings, and bulk-inserts
 	// the immutable results snapshot. Runs inside the caller's finalize
 	// transaction. Satisfies event.ResultGenerator.
-	GenerateForEvent(ctx context.Context, tx *sqlx.Tx, eventID int64) error
+	//
+	// consolationPicks: the entries the admin chose when some tie for the last
+	// consolation prizes, possibly none of them (see ConsolationPlan.Award);
+	// nil when there was nothing to choose.
+	GenerateForEvent(ctx context.Context, tx *sqlx.Tx, eventID int64, consolationPicks []int64) error
 
 	GetEventResults(ctx context.Context, eventID int64) ([]EventResult, error)
 	GetReadiness(ctx context.Context, eventID int64) (*FinalizeReadiness, error)
@@ -30,7 +34,7 @@ func NewResultService(db *sqlx.DB, repo ResultWriteRepository) ResultService {
 	return &resultService{db: db, repo: repo}
 }
 
-func (s *resultService) GenerateForEvent(ctx context.Context, tx *sqlx.Tx, eventID int64) error {
+func (s *resultService) GenerateForEvent(ctx context.Context, tx *sqlx.Tx, eventID int64, consolationPicks []int64) error {
 	entries, err := s.repo.GetEntryTotals(ctx, tx, eventID)
 	if err != nil {
 		return err
@@ -50,13 +54,28 @@ func (s *resultService) GenerateForEvent(ctx context.Context, tx *sqlx.Tx, event
 		if err != nil {
 			return err
 		}
+		// the judges already chose, so there is nothing for the admin to pick
+		if consolationPicks != nil {
+			return ErrConsolationPickInvalid
+		}
 		ranked = RankByPlacement(entries, placements, standings)
 	} else {
 		tiebreak, err := s.repo.GetTiebreakConfig(ctx, tx, eventID)
 		if err != nil {
 			return err
 		}
+		consolation, err := s.repo.GetConsolationEnabled(ctx, tx, eventID)
+		if err != nil {
+			return err
+		}
 		ranked = Rank(entries, standings, tiebreak)
+		var plan ConsolationPlan // the zero plan awards nothing and refuses any pick
+		if consolation {
+			plan = PlanConsolation(ranked, len(standings))
+		}
+		if err := plan.Award(ranked, consolationPicks); err != nil {
+			return err
+		}
 	}
 	for i := range ranked {
 		ranked[i].EventID = eventID
@@ -94,6 +113,11 @@ func (s *resultService) GetReadiness(ctx context.Context, eventID int64) (*Final
 		return nil, err
 	}
 
+	consolation, err := s.getConsolationReadiness(ctx, eventID, mode)
+	if err != nil {
+		return nil, err
+	}
+
 	if mode == core.ScoringModePositions {
 		placements, err := s.repo.GetPlacements(ctx, s.db, eventID)
 		if err != nil {
@@ -109,8 +133,9 @@ func (s *resultService) GetReadiness(ctx context.Context, eventID int64) (*Final
 			UnscoredEntries: []UnscoredEntry{},
 			JudgeGaps:       []JudgeGap{},
 			HasStandings:    hasStandings,
-			PlacedCount:     int64(len(placements)),
-			EmptyPositions:  emptyPositions(standings, placements),
+			PlacedCount:     int64(len(placements.Positions)),
+			EmptyPositions:  emptyPositions(standings, placements.Positions),
+			Consolation:     consolation,
 		}, nil
 	}
 
@@ -137,6 +162,63 @@ func (s *resultService) GetReadiness(ctx context.Context, eventID int64) (*Final
 		JudgeGaps:       judgeGaps,
 		HasStandings:    hasStandings,
 		EmptyPositions:  []int64{},
+		Consolation:     consolation,
+	}, nil
+}
+
+// getConsolationReadiness previews the consolation prizes finalize would give,
+// working them out the same way GenerateForEvent does. nil when the event
+// gives none.
+func (s *resultService) getConsolationReadiness(ctx context.Context, eventID int64, mode core.ScoringMode) (*ConsolationReadiness, error) {
+	enabled, err := s.repo.GetConsolationEnabled(ctx, s.db, eventID)
+	if err != nil || !enabled {
+		return nil, err
+	}
+	entries, err := s.repo.GetEntryTotals(ctx, s.db, eventID)
+	if err != nil {
+		return nil, err
+	}
+	standings, err := s.repo.GetStandingsMap(ctx, s.db, eventID)
+	if err != nil {
+		return nil, err
+	}
+
+	var plan ConsolationPlan
+	if mode == core.ScoringModePositions {
+		sheet, err := s.repo.GetPlacements(ctx, s.db, eventID)
+		if err != nil {
+			return nil, err
+		}
+		plan.Slots = core.ConsolationSlots(len(sheet.Positions), len(standings))
+		for _, r := range RankByPlacement(entries, sheet, standings) {
+			if r.IsConsolation {
+				plan.Winners = append(plan.Winners, r.EntryID)
+			}
+		}
+	} else {
+		tiebreak, err := s.repo.GetTiebreakConfig(ctx, s.db, eventID)
+		if err != nil {
+			return nil, err
+		}
+		plan = PlanConsolation(Rank(entries, standings, tiebreak), len(standings))
+	}
+
+	byID := make(map[int64]EntryTotal, len(entries))
+	for _, e := range entries {
+		byID[e.EntryID] = e
+	}
+	describe := func(ids []int64) []ConsolationEntry {
+		out := make([]ConsolationEntry, 0, len(ids))
+		for _, id := range ids {
+			out = append(out, ConsolationEntry{EntryID: id, ChestNumber: byID[id].ChestNumber, SchoolName: byID[id].SchoolName})
+		}
+		return out
+	}
+	return &ConsolationReadiness{
+		Slots:   plan.Slots,
+		Winners: describe(plan.Winners),
+		Tied:    describe(plan.Tied),
+		Pick:    plan.Pick,
 	}, nil
 }
 

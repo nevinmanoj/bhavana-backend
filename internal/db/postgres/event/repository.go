@@ -90,6 +90,7 @@ func (r *eventRepository) CreateEvent(ctx context.Context, db sqlx.ExtContext, e
 			age_group,
 			tiebreak_criteria_count,
 			scoring_mode,
+			consolation_enabled,
 			created_at
 		)
 		VALUES (
@@ -103,6 +104,7 @@ func (r *eventRepository) CreateEvent(ctx context.Context, db sqlx.ExtContext, e
 			:age_group,
 			:tiebreak_criteria_count,
 			:scoring_mode,
+			:consolation_enabled,
 			:created_at
 		)
 		RETURNING id, created_at
@@ -316,6 +318,16 @@ func (r *eventRepository) UpdateEventScoringMode(ctx context.Context, db sqlx.Ex
 	_, err := db.ExecContext(ctx,
 		`UPDATE events SET scoring_mode = $1 WHERE id = $2`,
 		mode, eventID,
+	)
+	if err != nil {
+		return errorMapper(err)
+	}
+	return nil
+}
+func (r *eventRepository) UpdateEventConsolation(ctx context.Context, db sqlx.ExtContext, eventID int64, enabled bool) error {
+	_, err := db.ExecContext(ctx,
+		`UPDATE events SET consolation_enabled = $1 WHERE id = $2`,
+		enabled, eventID,
 	)
 	if err != nil {
 		return errorMapper(err)

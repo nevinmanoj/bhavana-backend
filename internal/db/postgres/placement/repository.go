@@ -44,7 +44,7 @@ func (r *placementRepository) GetPlacementsByEventID(ctx context.Context, db sql
 		JOIN entries t     ON t.id = p.entry_id
 		LEFT JOIN users u  ON u.id = p.recorded_by
 		WHERE p.event_id = $1
-		ORDER BY p.position ASC, t.chest_number ASC NULLS LAST, p.entry_id ASC
+		ORDER BY p.position ASC NULLS LAST, t.chest_number ASC NULLS LAST, p.entry_id ASC
 	`, eventID)
 	if err != nil {
 		return nil, placement.ErrInternal

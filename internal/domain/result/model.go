@@ -19,6 +19,8 @@ type Result struct {
 	// TiebreakCriterion: title of the criterion that separated this entry from
 	// a neighbour with the same total. NULL = no tie on total, or shared position.
 	TiebreakCriterion *string   `db:"tiebreak_criterion"`
+	// IsConsolation: won a consolation prize, which carries no points.
+	IsConsolation     bool      `db:"is_consolation"`
 	CreatedAt         time.Time `db:"created_at"`
 }
 
@@ -28,9 +30,16 @@ type Result struct {
 type EntryTotal struct {
 	EntryID     int64   `db:"entry_id"`
 	SchoolID    int64   `db:"school_id"`
+	SchoolName  string  `db:"school_name"`
 	ChestNumber *int64  `db:"chest_number"`
 	TotalScore  float64 `db:"total_score"`
 	HasScores   bool    `db:"has_scores"`
+}
+
+// Placements is the positions sheet of an event scored by positions.
+type Placements struct {
+	Positions    map[int64]int64 // entryID -> position
+	Consolations map[int64]bool  // entries given a consolation prize
 }
 
 // TiebreakCriterion is one criterion used to break a tie on total.
@@ -63,6 +72,7 @@ type EventResult struct {
 	Position    *int64   `db:"position" json:"position"`
 	Points      *float64 `db:"points" json:"points"`
 	TiebreakCriterion *string `db:"tiebreak_criterion" json:"tiebreak_criterion"`
+	IsConsolation bool   `db:"is_consolation" json:"is_consolation"`
 }
 
 // LeaderboardRow is one entry's mapped result joined with its school and
@@ -117,6 +127,25 @@ type JudgeGap struct {
 	Missing int64  `db:"missing" json:"missing"`
 }
 
+// ConsolationEntry identifies an entry in ConsolationReadiness.
+type ConsolationEntry struct {
+	EntryID     int64  `json:"entry_id"`
+	ChestNumber *int64 `json:"chest_number"`
+	SchoolName  string `json:"school_name"`
+}
+
+// ConsolationReadiness is who will get a consolation prize if the event is
+// finalized now. Pick > 0 means Tied entries compete for the last Pick prizes
+// and the finalize request must say who gets one: any of them, all or none. It
+// is always 0 for an event scored by positions, where the judges choose on the
+// sheet.
+type ConsolationReadiness struct {
+	Slots   int                `json:"slots"`
+	Winners []ConsolationEntry `json:"winners"`
+	Tied    []ConsolationEntry `json:"tied"`
+	Pick    int                `json:"pick"`
+}
+
 // FinalizeReadiness summarises whether an event is ready to finalize. It is
 // advisory only — the service never blocks finalize on judging gaps, only
 // on HasStandings being false (enforced by the event service, not here).
@@ -131,8 +160,11 @@ type FinalizeReadiness struct {
 	JudgeGaps       []JudgeGap       `json:"judge_gaps"`
 	HasStandings    bool             `json:"has_standings"`
 	// PlacedCount: entries the judges have given a position (positions mode).
+	// Consolation prizes are not counted.
 	PlacedCount int64 `json:"placed_count"`
 	// EmptyPositions: positions in the points list that nobody holds yet,
 	// ascending (positions mode).
 	EmptyPositions []int64 `json:"empty_positions"`
+	// Consolation: nil when the event gives no consolation prizes.
+	Consolation *ConsolationReadiness `json:"consolation"`
 }

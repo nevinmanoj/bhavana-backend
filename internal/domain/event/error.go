@@ -35,4 +35,5 @@ var (
 	ErrInvalidTiebreakCount        = errors.New("Tie-break criteria count cannot be negative")
 	ErrInvalidScoringMode          = errors.New("Scoring mode must be 'marks' or 'positions'")
 	ErrScoringModeLocked           = errors.New("Scoring mode can only be changed while the event is DRAFT or PREPARING")
+	ErrConsolationInUse            = errors.New("Remove the consolation entries from the Positions tab before turning consolation prizes off")
 )

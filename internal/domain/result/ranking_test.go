@@ -316,7 +316,7 @@ func TestRankByPlacement(t *testing.T) {
 	placements := map[int64]int64{1: 2, 2: 1, 3: 2, 4: 7}
 	standings := map[int64]float64{1: 10, 2: 7, 3: 5}
 
-	got := RankByPlacement(entries, placements, standings)
+	got := RankByPlacement(entries, Placements{Positions: placements}, standings)
 
 	want := []struct {
 		entryID  int64
@@ -352,13 +352,41 @@ func TestRankByPlacement(t *testing.T) {
 
 func TestRankByPlacement_NothingPlaced(t *testing.T) {
 	entries := []EntryTotal{{EntryID: 1, ChestNumber: chest(2)}, {EntryID: 2, ChestNumber: chest(1)}}
-	got := RankByPlacement(entries, map[int64]int64{}, map[int64]float64{1: 10})
+	got := RankByPlacement(entries, Placements{}, map[int64]float64{1: 10})
 	if len(got) != 2 || got[0].EntryID != 2 || got[1].EntryID != 1 {
 		t.Fatalf("expected both entries, by chest number, got %+v", got)
 	}
 	for _, r := range got {
 		if r.Position != nil || r.Points != nil {
 			t.Fatalf("entry %d: expected no position or points", r.EntryID)
+		}
+	}
+}
+
+// Consolation prizes come after the places and before the rest, by chest
+// number, with no position and no points.
+func TestRankByPlacement_Consolation(t *testing.T) {
+	entries := []EntryTotal{
+		{EntryID: 1, ChestNumber: chest(1)}, // nothing
+		{EntryID: 2, ChestNumber: chest(8)}, // consolation
+		{EntryID: 3, ChestNumber: chest(9)}, // 1st
+		{EntryID: 4, ChestNumber: chest(4)}, // consolation
+	}
+	sheet := Placements{Positions: map[int64]int64{3: 1}, Consolations: map[int64]bool{2: true, 4: true}}
+
+	got := RankByPlacement(entries, sheet, map[int64]float64{1: 10, 2: 7, 3: 5})
+
+	wantIDs := []int64{3, 4, 2, 1}
+	for i, id := range wantIDs {
+		r := got[i]
+		if r.EntryID != id {
+			t.Fatalf("row %d: got entry %d, want %d", i, r.EntryID, id)
+		}
+		if r.IsConsolation != (id == 2 || id == 4) {
+			t.Errorf("entry %d: IsConsolation = %v", id, r.IsConsolation)
+		}
+		if r.IsConsolation && (r.Position != nil || r.Points != nil) {
+			t.Errorf("entry %d: a consolation prize has no position and no points", id)
 		}
 	}
 }

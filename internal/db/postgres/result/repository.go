@@ -26,10 +26,11 @@ func NewResultReadRepository() result.ResultReadRepository {
 func (r *resultRepository) GetEntryTotals(ctx context.Context, db sqlx.ExtContext, eventID int64) ([]result.EntryTotal, error) {
 	totals := []result.EntryTotal{}
 	query := `
-		SELECT t.id AS entry_id, t.school_id, t.chest_number,
+		SELECT t.id AS entry_id, t.school_id, sc.name AS school_name, t.chest_number,
 		       COALESCE(SUM(ca.avg_score), 0) AS total_score,
 		       COUNT(ca.entry_id) > 0         AS has_scores
 		FROM entries t
+		JOIN schools sc ON sc.id = t.school_id
 		LEFT JOIN (
 		    SELECT s.entry_id, s.criteria_id, AVG(s.score) AS avg_score
 		    FROM scores s
@@ -38,7 +39,7 @@ func (r *resultRepository) GetEntryTotals(ctx context.Context, db sqlx.ExtContex
 		    GROUP BY s.entry_id, s.criteria_id
 		) ca ON ca.entry_id = t.id
 		WHERE t.event_id = $1
-		GROUP BY t.id, t.school_id, t.chest_number
+		GROUP BY t.id, t.school_id, sc.name, t.chest_number
 		ORDER BY has_scores DESC, total_score DESC, t.chest_number ASC
 	`
 	err := sqlx.SelectContext(ctx, db, &totals, query, eventID)
@@ -128,10 +129,25 @@ func (r *resultRepository) GetScoringMode(ctx context.Context, db sqlx.ExtContex
 	return mode.Effective(), nil
 }
 
-func (r *resultRepository) GetPlacements(ctx context.Context, db sqlx.ExtContext, eventID int64) (map[int64]int64, error) {
+func (r *resultRepository) GetConsolationEnabled(ctx context.Context, db sqlx.ExtContext, eventID int64) (bool, error) {
+	// Through to_jsonb for the same reason as GetScoringMode: before the
+	// column exists it reads as off.
+	var enabled bool
+	err := sqlx.GetContext(ctx, db, &enabled,
+		`SELECT COALESCE((to_jsonb(e) ->> 'consolation_enabled')::boolean, FALSE) FROM events e WHERE e.id = $1`,
+		eventID,
+	)
+	if err != nil {
+		return false, result.ErrInternal
+	}
+	return enabled, nil
+}
+
+func (r *resultRepository) GetPlacements(ctx context.Context, db sqlx.ExtContext, eventID int64) (result.Placements, error) {
+	sheet := result.Placements{Positions: map[int64]int64{}, Consolations: map[int64]bool{}}
 	type row struct {
-		EntryID  int64 `db:"entry_id"`
-		Position int64 `db:"position"`
+		EntryID  int64  `db:"entry_id"`
+		Position *int64 `db:"position"` // NULL = consolation prize
 	}
 	rows := []row{}
 	err := sqlx.SelectContext(ctx, db, &rows,
@@ -139,13 +155,16 @@ func (r *resultRepository) GetPlacements(ctx context.Context, db sqlx.ExtContext
 		eventID,
 	)
 	if err != nil {
-		return nil, result.ErrInternal
+		return sheet, result.ErrInternal
 	}
-	m := make(map[int64]int64, len(rows))
 	for _, rw := range rows {
-		m[rw.EntryID] = rw.Position
+		if rw.Position == nil {
+			sheet.Consolations[rw.EntryID] = true
+		} else {
+			sheet.Positions[rw.EntryID] = *rw.Position
+		}
 	}
-	return m, nil
+	return sheet, nil
 }
 
 func (r *resultRepository) HasStandings(ctx context.Context, db sqlx.ExtContext, eventID int64) (bool, error) {
@@ -162,8 +181,8 @@ func (r *resultRepository) HasStandings(ctx context.Context, db sqlx.ExtContext,
 
 func (r *resultRepository) CreateResults(ctx context.Context, db sqlx.ExtContext, results []result.Result) error {
 	query := `
-		INSERT INTO results (event_id, entry_id, school_id, position, points, total_score, tiebreak_criterion)
-		VALUES (:event_id, :entry_id, :school_id, :position, :points, :total_score, :tiebreak_criterion)
+		INSERT INTO results (event_id, entry_id, school_id, position, points, total_score, tiebreak_criterion, is_consolation)
+		VALUES (:event_id, :entry_id, :school_id, :position, :points, :total_score, :tiebreak_criterion, :is_consolation)
 	`
 	_, err := sqlx.NamedExecContext(ctx, db, query, results)
 	if err != nil {
@@ -176,12 +195,12 @@ func (r *resultRepository) GetResultsByEventID(ctx context.Context, db sqlx.ExtC
 	results := []result.EventResult{}
 	query := `
 		SELECT r.entry_id, t.chest_number, r.school_id, sc.name AS school_name,
-		       r.total_score, r.position, r.points, r.tiebreak_criterion
+		       r.total_score, r.position, r.points, r.tiebreak_criterion, r.is_consolation
 		FROM results r
 		JOIN entries t   ON t.id = r.entry_id
 		JOIN schools sc  ON sc.id = r.school_id
 		WHERE r.event_id = $1
-		ORDER BY r.position ASC NULLS LAST, t.chest_number ASC
+		ORDER BY r.position ASC NULLS LAST, r.is_consolation DESC, t.chest_number ASC
 	`
 	err := sqlx.SelectContext(ctx, db, &results, query, eventID)
 	if err != nil {

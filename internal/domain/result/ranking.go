@@ -161,9 +161,13 @@ func Rank(entries []EntryTotal, standings map[int64]float64, tb TiebreakConfig) 
 // entries in Rank. TotalScore is 0 (results.total_score is NOT NULL; there
 // is no score in this mode) and there is never a tie-break.
 //
-// Placed entries come first, by position then chest number, then the rest by
-// chest number.
-func RankByPlacement(entries []EntryTotal, placements map[int64]int64, standings map[int64]float64) []Result {
+// Entries given a consolation prize get IsConsolation, with no position and no
+// points.
+//
+// Placed entries come first, by position then chest number, then consolation
+// prizes and then the rest, each by chest number.
+func RankByPlacement(entries []EntryTotal, sheet Placements, standings map[int64]float64) []Result {
+	placements := sheet.Positions
 	sorted := make([]EntryTotal, len(entries))
 	copy(sorted, entries)
 	sort.SliceStable(sorted, func(i, j int) bool {
@@ -175,12 +179,15 @@ func RankByPlacement(entries []EntryTotal, placements map[int64]int64, standings
 		if iPlaced && pi != pj {
 			return pi < pj
 		}
+		if ci, cj := sheet.Consolations[sorted[i].EntryID], sheet.Consolations[sorted[j].EntryID]; ci != cj {
+			return ci
+		}
 		return chestLess(sorted[i].ChestNumber, sorted[j].ChestNumber)
 	})
 
 	results := make([]Result, 0, len(sorted))
 	for _, t := range sorted {
-		r := Result{EntryID: t.EntryID, SchoolID: t.SchoolID}
+		r := Result{EntryID: t.EntryID, SchoolID: t.SchoolID, IsConsolation: sheet.Consolations[t.EntryID]}
 		if pos, ok := placements[t.EntryID]; ok {
 			position := pos
 			r.Position = &position

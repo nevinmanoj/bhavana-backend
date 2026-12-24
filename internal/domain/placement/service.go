@@ -17,7 +17,9 @@ import (
 // return the whole sheet, so the caller also sees the other judges' changes.
 type PlacementService interface {
 	GetEventPlacements(ctx context.Context, eventID int64) ([]Placement, error)
-	SetPlacement(ctx context.Context, eventID, entryID, position int64) ([]Placement, error)
+	// SetPlacement gives the entry a position, or a consolation prize when
+	// position is nil. The DB holds consolation prizes to their limit.
+	SetPlacement(ctx context.Context, eventID, entryID int64, position *int64) ([]Placement, error)
 	ClearPlacement(ctx context.Context, eventID, entryID int64) ([]Placement, error)
 }
 
@@ -47,7 +49,7 @@ func (s *placementService) GetEventPlacements(ctx context.Context, eventID int64
 	return s.repo.GetPlacementsByEventID(ctx, s.db, eventID)
 }
 
-func (s *placementService) SetPlacement(ctx context.Context, eventID, entryID, position int64) ([]Placement, error) {
+func (s *placementService) SetPlacement(ctx context.Context, eventID, entryID int64, position *int64) ([]Placement, error) {
 	if err := s.checkCanWrite(ctx, eventID); err != nil {
 		return nil, err
 	}

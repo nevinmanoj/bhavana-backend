@@ -28,9 +28,11 @@ type ResultReadRepository interface {
 	// GetScoringMode returns the event's scoring mode, already read through
 	// Effective (marks when unset).
 	GetScoringMode(ctx context.Context, db sqlx.ExtContext, eventID int64) (core.ScoringMode, error)
-	// GetPlacements returns the positions judges gave in an event scored by
-	// positions: entryID -> position.
-	GetPlacements(ctx context.Context, db sqlx.ExtContext, eventID int64) (map[int64]int64, error)
+	// GetConsolationEnabled reports whether the event gives consolation prizes.
+	GetConsolationEnabled(ctx context.Context, db sqlx.ExtContext, eventID int64) (bool, error)
+	// GetPlacements returns the sheet the judges filled in an event scored by
+	// positions.
+	GetPlacements(ctx context.Context, db sqlx.ExtContext, eventID int64) (Placements, error)
 	// HasStandings reports whether the event has at least one standing defined.
 	HasStandings(ctx context.Context, db sqlx.ExtContext, eventID int64) (bool, error)
 

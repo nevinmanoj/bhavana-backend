@@ -19,6 +19,12 @@ func errorMapper(err error) error {
 			return placement.ErrUnknownPosition
 		case "P0705":
 			return placement.ErrLocked
+		case "P0706":
+			return placement.ErrNoConsolation
+		case "P0707":
+			return placement.ErrConsolationFull
+		case "P0708":
+			return placement.ErrWinnersFull
 		default:
 			return placement.ErrInternal
 		}

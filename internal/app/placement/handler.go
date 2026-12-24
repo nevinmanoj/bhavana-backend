@@ -39,7 +39,7 @@ func (h *PlacementHandler) GetPlacements(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-// PUT /events/{eventId}/placements/{entryId}  {"position": n}
+// PUT /events/{eventId}/placements/{entryId}  {"position": n} or {"consolation": true}
 func (h *PlacementHandler) SetPlacement(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	eventID, ok := parseID(w, r, "eventId", "event")

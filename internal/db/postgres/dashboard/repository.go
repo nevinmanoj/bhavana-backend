@@ -81,7 +81,7 @@ func (r *dashboardRepository) GetEventFacts(ctx context.Context, db sqlx.ExtCont
 		       (SELECT COUNT(*) FROM entries t         WHERE t.event_id = e.id)  AS entries,
 		       EXISTS (SELECT 1 FROM event_standings es WHERE es.event_id = e.id) AS has_standings,
 		       e.scoring_mode,
-		       (SELECT COUNT(*) FROM entry_placements p WHERE p.event_id = e.id) AS placed
+		       (SELECT COUNT(p.position) FROM entry_placements p WHERE p.event_id = e.id) AS placed
 		FROM events e
 		WHERE e.status NOT IN ($1, $2)
 		ORDER BY e.title ASC, e.id ASC

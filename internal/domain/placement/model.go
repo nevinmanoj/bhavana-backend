@@ -12,7 +12,8 @@ type Placement struct {
 	EventID     int64  `db:"event_id" json:"event_id"`
 	EntryID     int64  `db:"entry_id" json:"entry_id"`
 	ChestNumber *int64 `db:"chest_number" json:"chest_number"`
-	Position    int64  `db:"position" json:"position"`
+	// Position: nil = a consolation prize.
+	Position *int64 `db:"position" json:"position"`
 	// RecordedBy: who made the last change. NULL once that account is gone.
 	RecordedBy     *int64    `db:"recorded_by" json:"recorded_by"`
 	RecordedByName *string   `db:"recorded_by_name" json:"recorded_by_name"`

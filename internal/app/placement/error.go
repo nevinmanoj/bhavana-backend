@@ -11,9 +11,9 @@ func GetPlacementDomainErrorResponse(err error) ErrorResponse {
 		return ErrorResponse{StatusCode: 403, Message: err.Error()}
 	case placement.ErrEventNotFound:
 		return ErrorResponse{StatusCode: 404, Message: err.Error()}
-	case placement.ErrEventNotOpen, placement.ErrLocked:
+	case placement.ErrEventNotOpen, placement.ErrLocked, placement.ErrConsolationFull, placement.ErrWinnersFull:
 		return ErrorResponse{StatusCode: 409, Message: err.Error()}
-	case placement.ErrNotPositionMode, placement.ErrEntryMismatch, placement.ErrUnknownPosition:
+	case placement.ErrNotPositionMode, placement.ErrEntryMismatch, placement.ErrUnknownPosition, placement.ErrNoConsolation:
 		return ErrorResponse{StatusCode: 400, Message: err.Error()}
 	default:
 		return ErrorResponse{StatusCode: 500, Message: "Internal server error " + err.Error()}

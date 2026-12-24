@@ -119,6 +119,7 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 			AgeGroup:              req.AgeGroup,
 			TiebreakCriteriaCount: tiebreakCount,
 			ScoringMode:           scoringMode,
+			ConsolationEnabled:    req.ConsolationEnabled != nil && *req.ConsolationEnabled,
 		},
 		Judges:    paresejudgeReqs(req.Judges),
 		Criteria:  parseCriteriaReqs(req.Criteria),
@@ -176,6 +177,7 @@ func (h *EventHandler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		Standings:        parseStandingReqs(req.Standings),
 		SetTiebreakCount: req.TiebreakCriteriaCount,
 		SetScoringMode:   req.ScoringMode,
+		SetConsolation:   req.ConsolationEnabled,
 	}
 
 	eventId, err := util.ParseStrToInt64(eventIdStr)
@@ -243,7 +245,7 @@ func (h *EventHandler) UpdateEventStatus(w http.ResponseWriter, r *http.Request)
 		})
 		return
 	}
-	err = h.service.UpdateEventStatus(ctx, *eventId, req.Status)
+	err = h.service.UpdateEventStatus(ctx, *eventId, req.Status, req.ConsolationEntryIDs)
 	if err != nil {
 		json.NewEncoder(w).Encode(GetEventDomainErrorResponse(err))
 		return

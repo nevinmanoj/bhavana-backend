@@ -22,6 +22,9 @@ type CreateEventRequest struct {
 	// group events. Update: nil keeps the stored mode; may change only in
 	// draft or preparing.
 	ScoringMode       *core.ScoringMode       `json:"scoring_mode" validate:"omitempty,scoring_mode"`
+	// Give consolation prizes. Create: nil = no. Update: nil keeps the stored
+	// value; may change until finalized.
+	ConsolationEnabled *bool                  `json:"consolation_enabled"`
 	Judges            []EventJudgeRequest     `json:"judges"`
 	Criteria          []EventCriteriaRequest  `json:"criteria"`
 	Standings         []EventStandingRequest  `json:"standings" validate:"required,min=1,dive"`
@@ -33,6 +36,10 @@ type UpdateEventRequest struct {
 type UpdatEventStatusRequest struct {
 	ID     int64            `json:"id" validate:"required"`
 	Status core.EventStatus `json:"status" validate:"required,event_status"`
+	// Finalizing only: who gets the last consolation prizes when entries tie
+	// for them (see consolation.tied in the finalize readiness). [] = none of
+	// them; leave it out when no entries tie.
+	ConsolationEntryIDs []int64 `json:"consolation_entry_ids"`
 }
 
 type EventJudgeRequest struct {
@@ -62,6 +69,7 @@ type EventResponse struct {
 	AgeGroup            core.AgeGroup    `json:"age_group"`
 	TiebreakCriteriaCount int64          `json:"tiebreak_criteria_count"`
 	ScoringMode         core.ScoringMode `json:"scoring_mode"`
+	ConsolationEnabled  bool             `json:"consolation_enabled"`
 	CreatedAt           string           `json:"created_at"`
 }
 type EventDetailsResponse struct {
@@ -134,6 +142,7 @@ func ToEventResponse(e *event.Event) EventResponse {
 		AgeGroup:            e.AgeGroup,
 		TiebreakCriteriaCount: e.TiebreakCriteriaCount,
 		ScoringMode:         e.ScoringMode.Effective(),
+		ConsolationEnabled:  e.ConsolationEnabled,
 		CreatedAt:           e.CreatedAt.Format("2006-01-02 15:04:05"),
 	}
 }

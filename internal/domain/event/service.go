@@ -15,7 +15,7 @@ import (
 // (consumer side) so this package never imports domain/result and there is no
 // import cycle; app.go wires the concrete implementation in.
 type ResultGenerator interface {
-	GenerateForEvent(ctx context.Context, tx *sqlx.Tx, eventID int64) error
+	GenerateForEvent(ctx context.Context, tx *sqlx.Tx, eventID int64, consolationPicks []int64) error
 }
 
 type EventService interface {
@@ -23,7 +23,9 @@ type EventService interface {
 	GetAllEvents(ctx context.Context, filter EventFilter) ([]Event, error)
 	CreateEvent(ctx context.Context, event *EventDetails) error
 	UpdateEvent(ctx context.Context, event *EventDetails) error
-	UpdateEventStatus(ctx context.Context, eventID int64, status core.EventStatus) error
+	// UpdateEventStatus: consolationPicks only matter when finalizing, and are
+	// the entries chosen when some tie for the last consolation prizes.
+	UpdateEventStatus(ctx context.Context, eventID int64, status core.EventStatus, consolationPicks []int64) error
 	DeleteEvent(ctx context.Context, eventID int64) error
 }
 
@@ -168,6 +170,7 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 	//the tie-break count is not a core field: it may change until finalized
 	event.Event.TiebreakCriteriaCount = existingEvent.TiebreakCriteriaCount
 	event.Event.ScoringMode = existingEvent.ScoringMode.Effective()
+	event.Event.ConsolationEnabled = existingEvent.ConsolationEnabled
 
 	//update the core fields
 	err = s.repo.UpdateEvent(ctx, tx, &event.Event)
@@ -193,6 +196,16 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 			return err
 		}
 		event.Event.ScoringMode = *event.SetScoringMode
+	}
+
+	//consolation prizes: nil keeps the stored value. Like the tie-break count
+	//it may change until finalized; the DB refuses turning it off while
+	//entries hold one (P0220)
+	if event.SetConsolation != nil && *event.SetConsolation != existingEvent.ConsolationEnabled {
+		if err := s.repo.UpdateEventConsolation(ctx, tx, event.Event.ID, *event.SetConsolation); err != nil {
+			return err
+		}
+		event.Event.ConsolationEnabled = *event.SetConsolation
 	}
 
 	//sync judges
@@ -246,7 +259,7 @@ func canFinalize(role rbac.UserRole) bool {
 	return role == rbac.UserRoleAdmin
 }
 
-func (s *eventService) UpdateEventStatus(ctx context.Context, eventID int64, status core.EventStatus) error {
+func (s *eventService) UpdateEventStatus(ctx context.Context, eventID int64, status core.EventStatus, consolationPicks []int64) error {
 	existingEvent, err := s.repo.GetEventByID(ctx, s.db, eventID)
 	if err != nil {
 		return fmt.Errorf("error fetching event: %w", err)
@@ -315,7 +328,7 @@ func (s *eventService) UpdateEventStatus(ctx context.Context, eventID int64, sta
 
 	//compute and persist results once the event reads as finalized in this tx
 	if status == core.EventStatusFinalized {
-		if err := s.resultGenerator.GenerateForEvent(ctx, tx, eventID); err != nil {
+		if err := s.resultGenerator.GenerateForEvent(ctx, tx, eventID, consolationPicks); err != nil {
 			return err
 		}
 	}

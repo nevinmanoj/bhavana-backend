@@ -21,6 +21,9 @@ func TestErrorMapper(t *testing.T) {
 		{"23503", placement.ErrEntryMismatch},
 		{"P0704", placement.ErrUnknownPosition},
 		{"P0705", placement.ErrLocked},
+		{"P0706", placement.ErrNoConsolation},
+		{"P0707", placement.ErrConsolationFull},
+		{"P0708", placement.ErrWinnersFull},
 		{"XX000", placement.ErrInternal},
 	}
 	for _, tt := range tests {
