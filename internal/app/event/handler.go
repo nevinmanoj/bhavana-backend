@@ -107,6 +107,10 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 	if req.ScoringMode != nil {
 		scoringMode = *req.ScoringMode
 	}
+	consolationGap := core.DefaultConsolationGapPercent
+	if req.ConsolationGapPercent != nil {
+		consolationGap = *req.ConsolationGapPercent
+	}
 	eventToCreate := event.EventDetails{
 		Event: event.Event{
 			Title:                 req.Title,
@@ -120,6 +124,7 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 			TiebreakCriteriaCount: tiebreakCount,
 			ScoringMode:           scoringMode,
 			ConsolationEnabled:    req.ConsolationEnabled != nil && *req.ConsolationEnabled,
+			ConsolationGapPercent: consolationGap,
 		},
 		Judges:    paresejudgeReqs(req.Judges),
 		Criteria:  parseCriteriaReqs(req.Criteria),
@@ -178,6 +183,7 @@ func (h *EventHandler) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		SetTiebreakCount: req.TiebreakCriteriaCount,
 		SetScoringMode:   req.ScoringMode,
 		SetConsolation:   req.ConsolationEnabled,
+		SetConsolationGap: req.ConsolationGapPercent,
 	}
 
 	eventId, err := util.ParseStrToInt64(eventIdStr)

@@ -19,17 +19,21 @@ type ConsolationPlan struct {
 // function, like Rank.
 //
 // They go to the best ranked entries without a place, a place being a position
-// with points. Rank has already applied the event's tie-break criteria, so
-// entries sharing a position here are level on all of them. Unscored entries
-// never get one, so with few scored entries some prizes stay ungiven.
-func PlanConsolation(ranked []Result, positionsListed int) ConsolationPlan {
+// with points, as long as their total is within maxGap marks of the lowest
+// place held (normally 3rd); exactly maxGap behind counts. Each is measured against that
+// place, not against the entry above it. Rank has already applied the event's
+// tie-break criteria, so entries sharing a position here are level on all of
+// them. Unscored entries never get one. So some prizes can stay ungiven.
+func PlanConsolation(ranked []Result, positionsListed int, maxGap float64) ConsolationPlan {
 	placed := 0
+	lastPlace := 0.0 // the total of the lowest place held; ranked is in rank order
 	candidates := []Result{}
 	for _, r := range ranked {
 		switch {
 		case r.Points != nil:
 			placed++
-		case r.Position != nil:
+			lastPlace = r.TotalScore
+		case r.Position != nil && round2(lastPlace-r.TotalScore) <= maxGap:
 			candidates = append(candidates, r)
 		}
 	}

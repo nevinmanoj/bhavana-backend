@@ -87,6 +87,9 @@ func (s *eventService) CreateEvent(ctx context.Context, event *EventDetails) err
 	if !event.Event.ScoringMode.IsValid() {
 		return ErrInvalidScoringMode
 	}
+	if !validConsolationGap(event.Event.ConsolationGapPercent) {
+		return ErrInvalidConsolationGap
+	}
 	if len(event.Standings) == 0 {
 		return ErrStandingsRequired
 	}
@@ -126,6 +129,9 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 	}
 	if event.SetScoringMode != nil && !event.SetScoringMode.IsValid() {
 		return ErrInvalidScoringMode
+	}
+	if event.SetConsolationGap != nil && !validConsolationGap(*event.SetConsolationGap) {
+		return ErrInvalidConsolationGap
 	}
 	if len(event.Standings) == 0 {
 		return ErrStandingsRequired
@@ -171,6 +177,7 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 	event.Event.TiebreakCriteriaCount = existingEvent.TiebreakCriteriaCount
 	event.Event.ScoringMode = existingEvent.ScoringMode.Effective()
 	event.Event.ConsolationEnabled = existingEvent.ConsolationEnabled
+	event.Event.ConsolationGapPercent = existingEvent.ConsolationGapPercent
 
 	//update the core fields
 	err = s.repo.UpdateEvent(ctx, tx, &event.Event)
@@ -207,6 +214,12 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 		}
 		event.Event.ConsolationEnabled = *event.SetConsolation
 	}
+	if event.SetConsolationGap != nil && *event.SetConsolationGap != existingEvent.ConsolationGapPercent {
+		if err := s.repo.UpdateEventConsolationGap(ctx, tx, event.Event.ID, *event.SetConsolationGap); err != nil {
+			return err
+		}
+		event.Event.ConsolationGapPercent = *event.SetConsolationGap
+	}
 
 	//sync judges
 	if err := s.syncEventJudges(ctx, tx, event); err != nil {
@@ -222,6 +235,10 @@ func (s *eventService) UpdateEvent(ctx context.Context, event *EventDetails) err
 	}
 
 	return tx.Commit()
+}
+
+func validConsolationGap(percent float64) bool {
+	return percent >= 0 && percent <= 100
 }
 
 // checkStatusUnchanged rejects an edit whose status differs from the stored

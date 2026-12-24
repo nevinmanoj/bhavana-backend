@@ -16,3 +16,10 @@ func TestConsolationErrorResponses(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidConsolationGapResponse(t *testing.T) {
+	err := event.ErrInvalidConsolationGap
+	if resp := GetEventDomainErrorResponse(err); resp.StatusCode != 400 || resp.Message != err.Error() {
+		t.Errorf("got %d %q", resp.StatusCode, resp.Message)
+	}
+}

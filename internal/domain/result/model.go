@@ -127,6 +127,28 @@ type JudgeGap struct {
 	Missing int64  `db:"missing" json:"missing"`
 }
 
+// ConsolationConfig is an event's consolation prize settings.
+type ConsolationConfig struct {
+	Enabled bool `db:"enabled"`
+	// GapPercent and TotalMarks give MaxGap. They mean nothing for an event
+	// scored by positions.
+	GapPercent float64 `db:"gap_percent"`
+	TotalMarks float64 `db:"total_marks"`
+}
+
+// MaxGap is how many marks behind the lowest place held an entry may be.
+func (c ConsolationConfig) MaxGap() float64 {
+	return core.ConsolationMaxGap(c.TotalMarks, c.GapPercent)
+}
+
+// ConsolationGap is how far behind the lowest place held an entry may be and
+// still get a consolation prize: the event's percentage, and what that is in
+// marks.
+type ConsolationGap struct {
+	Percent float64 `json:"percent"`
+	Marks   float64 `json:"marks"`
+}
+
 // ConsolationEntry identifies an entry in ConsolationReadiness.
 type ConsolationEntry struct {
 	EntryID     int64  `json:"entry_id"`
@@ -144,6 +166,8 @@ type ConsolationReadiness struct {
 	Winners []ConsolationEntry `json:"winners"`
 	Tied    []ConsolationEntry `json:"tied"`
 	Pick    int                `json:"pick"`
+	// Gap: nil for an event scored by positions, which has no marks.
+	Gap *ConsolationGap `json:"gap"`
 }
 
 // FinalizeReadiness summarises whether an event is ready to finalize. It is

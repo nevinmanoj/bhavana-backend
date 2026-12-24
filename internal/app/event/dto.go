@@ -25,6 +25,11 @@ type CreateEventRequest struct {
 	// Give consolation prizes. Create: nil = no. Update: nil keeps the stored
 	// value; may change until finalized.
 	ConsolationEnabled *bool                  `json:"consolation_enabled"`
+	// How far behind the lowest place held an entry may be and still get one,
+	// as a percentage (0 to 100) of the event's total marks. Only used when
+	// scored by marks. Create: nil = 5. Update: nil keeps the stored value;
+	// may change until finalized.
+	ConsolationGapPercent *float64            `json:"consolation_gap_percent"`
 	Judges            []EventJudgeRequest     `json:"judges"`
 	Criteria          []EventCriteriaRequest  `json:"criteria"`
 	Standings         []EventStandingRequest  `json:"standings" validate:"required,min=1,dive"`
@@ -70,6 +75,7 @@ type EventResponse struct {
 	TiebreakCriteriaCount int64          `json:"tiebreak_criteria_count"`
 	ScoringMode         core.ScoringMode `json:"scoring_mode"`
 	ConsolationEnabled  bool             `json:"consolation_enabled"`
+	ConsolationGapPercent float64        `json:"consolation_gap_percent"`
 	CreatedAt           string           `json:"created_at"`
 }
 type EventDetailsResponse struct {
@@ -143,6 +149,7 @@ func ToEventResponse(e *event.Event) EventResponse {
 		TiebreakCriteriaCount: e.TiebreakCriteriaCount,
 		ScoringMode:         e.ScoringMode.Effective(),
 		ConsolationEnabled:  e.ConsolationEnabled,
+		ConsolationGapPercent: e.ConsolationGapPercent,
 		CreatedAt:           e.CreatedAt.Format("2006-01-02 15:04:05"),
 	}
 }

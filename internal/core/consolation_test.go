@@ -23,3 +23,21 @@ func TestConsolationSlots(t *testing.T) {
 		}
 	}
 }
+
+func TestConsolationMaxGap(t *testing.T) {
+	tests := []struct{ total, percent, want float64 }{
+		{10, 5, 0.5},
+		{100, 5, 5},
+		{300, 5, 15},
+		{15, 2.5, 0.37}, // 0.375, rounded down
+		{22, 5, 1.1},
+		{70.1, 10, 7.01},
+		{100, 0, 0},
+		{0, 5, 0},
+	}
+	for _, tt := range tests {
+		if got := ConsolationMaxGap(tt.total, tt.percent); got != tt.want {
+			t.Errorf("ConsolationMaxGap(%v, %v) = %v, want %v", tt.total, tt.percent, got, tt.want)
+		}
+	}
+}

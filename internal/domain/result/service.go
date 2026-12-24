@@ -64,14 +64,14 @@ func (s *resultService) GenerateForEvent(ctx context.Context, tx *sqlx.Tx, event
 		if err != nil {
 			return err
 		}
-		consolation, err := s.repo.GetConsolationEnabled(ctx, tx, eventID)
+		consolation, err := s.repo.GetConsolationConfig(ctx, tx, eventID)
 		if err != nil {
 			return err
 		}
 		ranked = Rank(entries, standings, tiebreak)
 		var plan ConsolationPlan // the zero plan awards nothing and refuses any pick
-		if consolation {
-			plan = PlanConsolation(ranked, len(standings))
+		if consolation.Enabled {
+			plan = PlanConsolation(ranked, len(standings), consolation.MaxGap())
 		}
 		if err := plan.Award(ranked, consolationPicks); err != nil {
 			return err
@@ -170,8 +170,8 @@ func (s *resultService) GetReadiness(ctx context.Context, eventID int64) (*Final
 // working them out the same way GenerateForEvent does. nil when the event
 // gives none.
 func (s *resultService) getConsolationReadiness(ctx context.Context, eventID int64, mode core.ScoringMode) (*ConsolationReadiness, error) {
-	enabled, err := s.repo.GetConsolationEnabled(ctx, s.db, eventID)
-	if err != nil || !enabled {
+	config, err := s.repo.GetConsolationConfig(ctx, s.db, eventID)
+	if err != nil || !config.Enabled {
 		return nil, err
 	}
 	entries, err := s.repo.GetEntryTotals(ctx, s.db, eventID)
@@ -184,6 +184,7 @@ func (s *resultService) getConsolationReadiness(ctx context.Context, eventID int
 	}
 
 	var plan ConsolationPlan
+	var gap *ConsolationGap
 	if mode == core.ScoringModePositions {
 		sheet, err := s.repo.GetPlacements(ctx, s.db, eventID)
 		if err != nil {
@@ -200,7 +201,8 @@ func (s *resultService) getConsolationReadiness(ctx context.Context, eventID int
 		if err != nil {
 			return nil, err
 		}
-		plan = PlanConsolation(Rank(entries, standings, tiebreak), len(standings))
+		plan = PlanConsolation(Rank(entries, standings, tiebreak), len(standings), config.MaxGap())
+		gap = &ConsolationGap{Percent: config.GapPercent, Marks: config.MaxGap()}
 	}
 
 	byID := make(map[int64]EntryTotal, len(entries))
@@ -219,6 +221,7 @@ func (s *resultService) getConsolationReadiness(ctx context.Context, eventID int
 		Winners: describe(plan.Winners),
 		Tied:    describe(plan.Tied),
 		Pick:    plan.Pick,
+		Gap:     gap,
 	}, nil
 }
 

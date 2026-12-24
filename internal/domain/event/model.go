@@ -20,6 +20,9 @@ type EventDetails struct {
 	// SetConsolation: on update, whether the event gives consolation prizes;
 	// nil keeps the stored value. Create reads Event.ConsolationEnabled instead.
 	SetConsolation *bool
+	// SetConsolationGap: on update, the new consolation gap percentage; nil
+	// keeps the stored one. Create reads Event.ConsolationGapPercent instead.
+	SetConsolationGap *float64
 }
 
 type Event struct {
@@ -41,6 +44,11 @@ type Event struct {
 	// ConsolationEnabled: consolation prizes bring the winners up to
 	// core.PrizeLimit. May change until the event is finalized.
 	ConsolationEnabled bool            `db:"consolation_enabled"`
+	// ConsolationGapPercent: how far behind the lowest place held an entry may
+	// be and still get one, as a percentage of the event's total marks (see
+	// core.ConsolationMaxGap). Only used when scored by marks. May change
+	// until the event is finalized.
+	ConsolationGapPercent float64      `db:"consolation_gap_percent"`
 	CreatedAt         time.Time        `db:"created_at"`
 }
 

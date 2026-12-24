@@ -129,6 +129,11 @@ func GetEventDomainErrorResponse(err error) ErrorResponse {
 			StatusCode: 409,
 			Message:    event.ErrScoringModeLocked.Error(),
 		}
+	case event.ErrInvalidConsolationGap:
+		return ErrorResponse{
+			StatusCode: 400,
+			Message:    event.ErrInvalidConsolationGap.Error(),
+		}
 	case event.ErrConsolationInUse:
 		return ErrorResponse{
 			StatusCode: 409,

@@ -129,18 +129,21 @@ func (r *resultRepository) GetScoringMode(ctx context.Context, db sqlx.ExtContex
 	return mode.Effective(), nil
 }
 
-func (r *resultRepository) GetConsolationEnabled(ctx context.Context, db sqlx.ExtContext, eventID int64) (bool, error) {
+func (r *resultRepository) GetConsolationConfig(ctx context.Context, db sqlx.ExtContext, eventID int64) (result.ConsolationConfig, error) {
 	// Through to_jsonb for the same reason as GetScoringMode: before the
-	// column exists it reads as off.
-	var enabled bool
-	err := sqlx.GetContext(ctx, db, &enabled,
-		`SELECT COALESCE((to_jsonb(e) ->> 'consolation_enabled')::boolean, FALSE) FROM events e WHERE e.id = $1`,
-		eventID,
-	)
+	// columns exist they read as off and the default gap.
+	var config result.ConsolationConfig
+	err := sqlx.GetContext(ctx, db, &config, `
+		SELECT COALESCE((to_jsonb(e) ->> 'consolation_enabled')::boolean, FALSE)   AS enabled,
+		       COALESCE((to_jsonb(e) ->> 'consolation_gap_percent')::float8, $2)  AS gap_percent,
+		       COALESCE((SELECT SUM(ec.max_score) FROM event_criteria ec WHERE ec.event_id = e.id), 0)::float8 AS total_marks
+		FROM events e
+		WHERE e.id = $1
+	`, eventID, core.DefaultConsolationGapPercent)
 	if err != nil {
-		return false, result.ErrInternal
+		return config, result.ErrInternal
 	}
-	return enabled, nil
+	return config, nil
 }
 
 func (r *resultRepository) GetPlacements(ctx context.Context, db sqlx.ExtContext, eventID int64) (result.Placements, error) {

@@ -28,8 +28,8 @@ type ResultReadRepository interface {
 	// GetScoringMode returns the event's scoring mode, already read through
 	// Effective (marks when unset).
 	GetScoringMode(ctx context.Context, db sqlx.ExtContext, eventID int64) (core.ScoringMode, error)
-	// GetConsolationEnabled reports whether the event gives consolation prizes.
-	GetConsolationEnabled(ctx context.Context, db sqlx.ExtContext, eventID int64) (bool, error)
+	// GetConsolationConfig returns the event's consolation prize settings.
+	GetConsolationConfig(ctx context.Context, db sqlx.ExtContext, eventID int64) (ConsolationConfig, error)
 	// GetPlacements returns the sheet the judges filled in an event scored by
 	// positions.
 	GetPlacements(ctx context.Context, db sqlx.ExtContext, eventID int64) (Placements, error)

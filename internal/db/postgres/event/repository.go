@@ -91,6 +91,7 @@ func (r *eventRepository) CreateEvent(ctx context.Context, db sqlx.ExtContext, e
 			tiebreak_criteria_count,
 			scoring_mode,
 			consolation_enabled,
+			consolation_gap_percent,
 			created_at
 		)
 		VALUES (
@@ -105,6 +106,7 @@ func (r *eventRepository) CreateEvent(ctx context.Context, db sqlx.ExtContext, e
 			:tiebreak_criteria_count,
 			:scoring_mode,
 			:consolation_enabled,
+			:consolation_gap_percent,
 			:created_at
 		)
 		RETURNING id, created_at
@@ -328,6 +330,16 @@ func (r *eventRepository) UpdateEventConsolation(ctx context.Context, db sqlx.Ex
 	_, err := db.ExecContext(ctx,
 		`UPDATE events SET consolation_enabled = $1 WHERE id = $2`,
 		enabled, eventID,
+	)
+	if err != nil {
+		return errorMapper(err)
+	}
+	return nil
+}
+func (r *eventRepository) UpdateEventConsolationGap(ctx context.Context, db sqlx.ExtContext, eventID int64, percent float64) error {
+	_, err := db.ExecContext(ctx,
+		`UPDATE events SET consolation_gap_percent = $1 WHERE id = $2`,
+		percent, eventID,
 	)
 	if err != nil {
 		return errorMapper(err)
